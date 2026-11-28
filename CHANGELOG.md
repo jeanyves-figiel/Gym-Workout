@@ -5,6 +5,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed
+- **Earlier ski / snowboard days get lifts and runs too** (#1135): days recorded before the Watch marked lift rides now find them from the saved route's altitude with the same detector, so History shows the lift vs run split, runs and day bar like new days.
+
 ### Changed
 - **What's new 2026-11-28.1** (bundle 108): Ski & snowboard live, Real piste & trail maps (#1131); 2026-11-21.1 moved to history as build 112.
 - **nodemailer 10.6.1** (#1127, folded in after lockfile conflict).
