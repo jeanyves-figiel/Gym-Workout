@@ -27,7 +27,7 @@ def call(method: str, path: str, body=None):
             raw = r.read()
             return json.loads(raw) if raw else {}
     except urllib.error.HTTPError as e:
-        sys.exit(f"{method} {path}: HTTP {e.code} {e.read().decode()[:800]}")
+        sys.exit(f"{method} {path}: HTTP {e.code} {e.read().decode()[:4000]}")
 
 
 def main():
