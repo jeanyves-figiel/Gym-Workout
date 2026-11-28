@@ -131,6 +131,10 @@ struct SportLiveMap: View {
     /// lat, lon pairs.
     let flat: [Double]
     var pistes: PisteMap?
+    /// Full-screen copy (#1139): fills the sheet, map controls, X top right.
+    var fullScreen = false
+    @State private var expanded = false
+    @Environment(\.dismiss) private var dismiss
 
     private var coords: [CLLocationCoordinate2D] {
         stride(from: 0, to: flat.count - 1, by: 2).map { CLLocationCoordinate2D(latitude: flat[$0], longitude: flat[$0 + 1]) }
@@ -147,7 +151,20 @@ struct SportLiveMap: View {
             }
         }
         .mapStyle(.standard(elevation: .realistic, emphasis: .muted))
-        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .mapControls { if fullScreen { MapCompass(); MapPitchToggle(); MapScaleView() } }
+        .clipShape(RoundedRectangle(cornerRadius: fullScreen ? 0 : 14, style: .continuous))
+        .overlay(alignment: fullScreen ? .topTrailing : .bottomTrailing) {
+            if fullScreen {
+                MapCloseButton { dismiss() }.padding(10)
+            } else {
+                MapExpandButton { expanded = true }.padding(8)
+            }
+        }
+        .sheet(isPresented: $expanded) {
+            SportLiveMap(flat: flat, pistes: pistes, fullScreen: true)
+                .ignoresSafeArea(edges: .bottom)
+                .presentationDragIndicator(.visible)
+        }
         .accessibilityLabel("Trail so far")
     }
 }
