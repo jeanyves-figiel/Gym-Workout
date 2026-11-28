@@ -2,6 +2,12 @@
   "id": "2026-11-28.2",
   "items": [
     {
+      "symbol": "mountain.2.fill",
+      "tint": "power",
+      "title": "Your ski day, complete",
+      "body": "Replay every run in 3D, heart rate per run, turns and jumps from your Watch, season bests and a story card to share."
+    },
+    {
       "symbol": "figure.hiking",
       "tint": "cardio",
       "title": "Today's sport on your Train card",
