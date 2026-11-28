@@ -39,7 +39,7 @@ def main():
     if not ids:
         sys.exit(f"No bundle ID {ident}")
     b = ids[0]
-    caps = call("GET", f"/bundleIds/{b['id']}/bundleIdCapabilities?limit=200")["data"]
+    caps = call("GET", f"/bundleIds/{b['id']}/bundleIdCapabilities")["data"]
     have = sorted(c["attributes"]["capabilityType"] for c in caps)
     print(f"{ident} ({b['id']}) capabilities: {', '.join(have)}")
     if cap in have:
