@@ -1,17 +1,11 @@
 {
-  "id": "2026-11-28.1",
+  "id": "2026-11-28.2",
   "items": [
     {
-      "symbol": "figure.snowboarding",
+      "symbol": "cablecar.fill",
       "tint": "cardio",
-      "title": "Ski & snowboard, live",
-      "body": "Lifts and runs read from your Watch's barometer, a quiet face with your wrist down, and your iPhone follows the day live, lock screen too."
-    },
-    {
-      "symbol": "map.fill",
-      "tint": "warmup",
-      "title": "Real piste & trail maps",
-      "body": "Ski, hike and bike days now show on real piste and trail maps."
+      "title": "Lifts on older ski days",
+      "body": "Ski and snowboard days recorded before the update now split into lifts and runs too, on the day bar and the piste map."
     }
   ]
 }
