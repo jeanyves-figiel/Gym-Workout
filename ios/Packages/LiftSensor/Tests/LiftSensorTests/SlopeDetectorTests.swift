@@ -71,6 +71,19 @@ struct SlopeDetectorTests {
         #expect(lifts.count == 3)
     }
 
+    /// Wrist down, the Watch can hand out a reading only every 12–20 s (#1140: stuck on run 1 all day).
+    @Test(arguments: [12, 20]) func sparseReadingsStillCountRuns(every: Int) {
+        var day = Day(seed: 1, noiseMetres: 0.4)
+        for _ in 0..<3 { day.lap() }
+        let d = SlopeDetector()
+        for (i, (t, a, k)) in day.samples.enumerated() where i % every == 0 {
+            d.speed(k)
+            d.add(a, at: t)
+        }
+        #expect(d.runs == 3)
+        #expect(d.lifts.count == 3)
+    }
+
     @Test func noisyGPSAltitudeStillCountsRuns() {
         let (d, _) = run(seed: 7, noise: 6)
         #expect(d.runs == 3)

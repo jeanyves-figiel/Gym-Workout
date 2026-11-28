@@ -1029,6 +1029,36 @@ private struct NextUpCard: View {
         return PlanCalendar.key(day, cal)
     }
 
+    /// "Train" answers for today's sports (#1138), per device.
+    @AppStorage(TodaySportAnswers.key) private var sportAnswers = ""
+
+    /// Today's ride that takes the card (#1138): today, this week, workout not done.
+    private var ride: SportEntry? {
+        guard isToday, later == nil, !done else { return nil }
+        return model.sportTakingToday(health: health, answered: sportAnswers)
+    }
+
+    /// The workout's summary and actions.
+    @ViewBuilder private var cardBody: some View {
+        // Tapping the card opens the session page, same as the list button (#150).
+        if let later {
+            Button { laterDay = later } label: { summary }
+                .buttonStyle(.plain)
+                // Same long press as this week's days (#671).
+                .contextMenu { cardMenu }
+                .accessibilityHint("Opens the day")
+        } else {
+            NavigationLink(value: session.id) {
+                summary
+            }
+            .buttonStyle(.plain)
+            // Long press (#643, design A): move it, or skip it without moving it.
+            .contextMenu { cardMenu }
+            .accessibilityHint("Opens the session overview")
+        }
+        actions
+    }
+
     private var lead: WorkoutEngine.Category {
         session.blocks.first { $0.kind == .strength }?.kind.category ?? .strength
     }
@@ -1047,23 +1077,18 @@ private struct NextUpCard: View {
                     if showsJump { DayJumpChip(label: backChipTitle(model, toToday: backToToday), action: onBack) }
                 }
             }
-            // Tapping the card opens the session page, same as the list button (#150).
-            if let later {
-                Button { laterDay = later } label: { summary }
-                    .buttonStyle(.plain)
-                    // Same long press as this week's days (#671).
-                    .contextMenu { cardMenu }
-                    .accessibilityHint("Opens the day")
-            } else {
-                NavigationLink(value: session.id) {
-                    summary
+            // Sport done today (#1138, design A): the ride takes today's card, the workout waits under it.
+            if let ride {
+                TodaySportHero(entry: ride)
+                TodaySportPlanned(entry: ride, session: session) {
+                    withAnimation(.snappy) { sportAnswers = TodaySportAnswers.adding(ride.id, to: sportAnswers) }
                 }
-                .buttonStyle(.plain)
-                // Long press (#643, design A): move it, or skip it without moving it.
-                .contextMenu { cardMenu }
-                .accessibilityHint("Opens the session overview")
+            } else {
+                if isToday && later == nil {
+                    ForEach(model.sportsToday(health: health), id: \.id) { TodaySportDoneRow(entry: $0) }
+                }
+                cardBody
             }
-            actions
         }
         .padding(16)
         .background {
@@ -1955,6 +1980,7 @@ private struct RestDayCard: View {
     var backTitle: String? = nil
     @Environment(AppModel.self) private var model
     @Environment(\.trainBackToToday) private var backToToday
+    @Environment(HealthManager.self) private var health
     @State private var logging: ClimbLog?
     @State private var loggingSport: SportLog?
     @State private var trackingSport: SportLog?
@@ -2025,6 +2051,10 @@ private struct RestDayCard: View {
                 }
                 Spacer(minLength: 0)
                 DayJumpChip(label: backTitle ?? backChipTitle(model, toToday: backToToday), action: onBack)
+            }
+            // Sport done today (#1138, design A): the ride is today's card on a rest day too (or after Rest ✓).
+            if isToday, let ride = model.sportsToday(health: health).filter({ $0.minutes >= 20 }).max(by: { $0.minutes < $1.minutes }) {
+                TodaySportHero(entry: ride)
             }
             if let sport = daySport {
                 SportDayHero(sport: sport, trip: trip, today: isToday, past: past,

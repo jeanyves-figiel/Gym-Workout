@@ -311,6 +311,8 @@ final class SportTracker: NSObject {
         baroRef = nil
         baroLast = nil
         baroOffset = 0
+        baroAt = nil
+        gpsToBaro = nil
         runTopSpeed = 0
         slope = SlopeDetector()
         trail = []
@@ -436,14 +438,16 @@ final class SportTracker: NSObject {
         altimeter.startRelativeAltitudeUpdates(to: .main) { [weak self] data, _ in
             guard let data else { return }
             let rel = data.relativeAltitude.doubleValue
-            let now = Date()
-            Task { @MainActor in self?.baroSample(rel, at: now) }
+            // When the sample was taken, not when it arrived: with the wrist down readings can come in batches (#1140).
+            let at = Date(timeIntervalSinceNow: data.timestamp - ProcessInfo.processInfo.systemUptime)
+            Task { @MainActor in self?.baroSample(rel, at: at) }
         }
     }
 
     private func baroSample(_ rel: Double, at t: Date) {
         guard !paused, let sport else { return }
         baroLast = rel
+        baroAt = t
         // Relative to the start of this stretch (resume restarts at 0): carry the offset so the trend has no jump.
         if let ref = baroRef {
             let d = rel - ref
@@ -460,6 +464,10 @@ final class SportTracker: NSObject {
     /// Keeps the barometer's altitude continuous across pause / resume (each start counts from 0).
     private var baroOffset: Double = 0
     private var baroLast: Double?
+    /// Time of the last barometer reading; GPS altitude stands in when they stop coming (#1140).
+    private var baroAt: Date?
+    /// Barometer level minus GPS altitude while both come, so a GPS stand-in continues the same curve.
+    private var gpsToBaro: Double?
 
     private func stopLocation() {
         saverTimer?.invalidate()
@@ -831,7 +839,17 @@ final class SportTracker: NSObject {
     private func gpsAltitude(_ alt: Double, at t: Date, downhill: Bool) {
         altitude = alt
         highest = max(highest ?? alt, alt)
-        guard !baro else { return }
+        if baro {
+            // Lift vs run must never stall (#1140): readings fresh → keep the offset to GPS; none for 6 s → GPS
+            // altitude on the barometer's curve feeds the trend until they come back.
+            guard downhill, let last = baroLast else { return }
+            if let at = baroAt, t.timeIntervalSince(at) < 5 {
+                gpsToBaro = (last + baroOffset) - alt
+            } else if let at = baroAt, t.timeIntervalSince(at) > 6, let k = gpsToBaro {
+                trend(alt + k, at: t)
+            }
+            return
+        }
         if let ref = altRef {
             let d = alt - ref
             if abs(d) >= 3 {

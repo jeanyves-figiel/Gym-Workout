@@ -5,6 +5,16 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed
+- **Watch ski / snowboard stuck on run 1** (#1140): with the wrist down the Watch hands out a barometer reading only every 10–20 s, too few for the 30 s trend, so no lift was ever seen. The trend now takes the last minute when readings are sparse, dates each reading when it was taken, and GPS altitude stands in when readings stop. History also adds lifts found from the route's altitude wherever the Watch marked none, so a day recorded with the bug still shows its runs.
+
+### Added
+- **Sport maps full screen** (#1139): the session page and live page maps get an expand button that opens the map full height (swipe down or X to close) with compass, 3D and scale; pistes stay on. Maps pinch and pan inline as before.
+- **Sport done today takes today's card** (#1138, design A): a session from the Watch or another app (≥ 20 min) shows on Train as today's card with a DONE stamp, time, runs / vertical / top speed (ski) or km / climb / heart rate, the route and Map & runs; the planned workout waits under it with Rest ✓ (skips it), Tomorrow (moves it) or Train (keeps it, the ride becomes a done row). Rest days show the ride too.
+
+### Fixed
+- **Earlier ski / snowboard days get lifts and runs too** (#1135): days recorded before the Watch marked lift rides now find them from the saved route's altitude with the same detector, so History shows the lift vs run split, runs and day bar like new days.
+
 ### Changed
 - **What's new 2026-11-28.1** (bundle 108): Ski & snowboard live, Real piste & trail maps (#1131); 2026-11-21.1 moved to history as build 112.
 - **nodemailer 10.6.1** (#1127, folded in after lockfile conflict).
