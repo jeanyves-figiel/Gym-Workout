@@ -2,8 +2,14 @@
   "id": "2026-11-28.2",
   "items": [
     {
-      "symbol": "cablecar.fill",
+      "symbol": "figure.hiking",
       "tint": "cardio",
+      "title": "Today's sport on your Train card",
+      "body": "Snowboarded or hiked today? The ride now takes your Train card, with its map and runs, and asks what to do with the planned workout."
+    },
+    {
+      "symbol": "cablecar.fill",
+      "tint": "warmup",
       "title": "Lifts on older ski days",
       "body": "Ski and snowboard days recorded before the update now split into lifts and runs too, on the day bar and the piste map."
     }

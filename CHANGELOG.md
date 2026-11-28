@@ -6,7 +6,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Changed
-- **What's new 2026-11-28.2** (bundle 109): Lifts on older ski days (#1135); 2026-11-28.1 moved to history as build 114.
+- **What's new 2026-11-28.2** (bundle 109): Today's sport on your Train card (#1138), Lifts on older ski days (#1135); 2026-11-28.1 moved to history as build 114.
 - **What's new 2026-11-28.1** (bundle 108): Ski & snowboard live, Real piste & trail maps (#1131); 2026-11-21.1 moved to history as build 112.
 - **nodemailer 10.6.1** (#1127, folded in after lockfile conflict).
 
