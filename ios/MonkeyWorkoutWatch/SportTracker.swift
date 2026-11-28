@@ -286,6 +286,8 @@ final class SportTracker: NSObject {
         if run != nil { startRun() }
         // Batched sensors only run inside the workout session.
         if let lever = sport.swingLever { impacts.startSwings(lever: lever) }
+        // Riding style (#1146): turns, jumps, smoothness, only while a run is on.
+        if sport.downhill { impacts.startRide { [weak self] in self.map { $0.slope.phase == .ride && $0.speed > 8 && !$0.paused } ?? false } }
         if sport.bike { BikeSensors.shared.connect() }
     }
 
@@ -604,6 +606,13 @@ final class SportTracker: NSObject {
             var meta: [String: Any] = [HKMetadataKeyIndoorWorkout: !sport.usesGPS]
             if sport.swingLever != nil, impacts.swings.total > 0 {
                 meta["MonkeyWorkoutSwings"] = SwingCounter.Shot.allCases.map { "\($0.short) \(impacts.swings.counts[$0] ?? 0)" }.joined(separator: " · ")
+            }
+            // Riding style (#1146), seconds from the start: the iPhone splits it per run.
+            if sport.downhill, let st = started {
+                let r = impacts.ride
+                if !r.turns.isEmpty { meta["MonkeyWorkoutTurns"] = r.turnsText(from: st) }
+                if !r.jumps.isEmpty { meta["MonkeyWorkoutJumps"] = r.jumpsText(from: st) }
+                if !r.smooth.isEmpty { meta["MonkeyWorkoutSmooth"] = r.smoothText(from: st) }
             }
             if up > 0 { meta[HKMetadataKeyElevationAscended] = HKQuantity(unit: .meter(), doubleValue: up) }
             // Same id as the climb the iPhone logs (#829): its climbs list shows this workout once.

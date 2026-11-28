@@ -688,6 +688,41 @@ final class HealthManager {
         }
     }
 
+    /// What a ski day's workout carries besides its route (#1141): the Watch's riding style (#1146) and the weather Apple's
+    /// Workout app saves (#1147).
+    struct SkiExtras: Sendable {
+        var style: RideStyle?
+        var celsius: Double?
+        var humidity: Double?
+    }
+
+    func skiExtras(for id: UUID) async -> SkiExtras {
+        guard connected, available else { return SkiExtras() }
+        let d = HKSampleQueryDescriptor(predicates: [.workout(HKQuery.predicateForObject(with: id))], sortDescriptors: [], limit: 1)
+        guard let w = try? await d.result(for: store).first else { return SkiExtras() }
+        let meta = w.metadata ?? [:]
+        let style = RideStyle.parse(start: w.startDate, turns: meta["MonkeyWorkoutTurns"] as? String,
+                                    jumps: meta["MonkeyWorkoutJumps"] as? String, smooth: meta["MonkeyWorkoutSmooth"] as? String)
+        let temp = (meta[HKMetadataKeyWeatherTemperature] as? HKQuantity)?.doubleValue(for: .degreeCelsius())
+        let hum = ((meta[HKMetadataKeyWeatherHumidity] as? HKQuantity)?.doubleValue(for: .percent())).map { $0 * 100 }
+        return SkiExtras(style: style, celsius: temp, humidity: hum)
+    }
+
+    /// Ski and snowboard workouts since `from` (#1148 season), newest first: id and start.
+    func downhillWorkouts(since from: Date) async -> [(id: UUID, start: Date, sport: Sport)] {
+        guard connected, available else { return [] }
+        let types: [HKWorkoutActivityType] = [.snowboarding, .downhillSkiing, .snowSports]
+        let pred = NSCompoundPredicate(andPredicateWithSubpredicates: [
+            NSCompoundPredicate(orPredicateWithSubpredicates: types.map { HKQuery.predicateForWorkouts(with: $0) }),
+            HKQuery.predicateForSamples(withStart: from, end: Date()),
+        ])
+        let d = HKSampleQueryDescriptor(predicates: [.workout(pred)], sortDescriptors: [SortDescriptor<HKWorkout>(\.startDate, order: .reverse)], limit: 200)
+        return ((try? await d.result(for: store)) ?? []).compactMap { w in
+            guard let sport = Self.sport(for: w.workoutActivityType) else { return nil }
+            return (w.uuid, w.startDate, sport)
+        }
+    }
+
     /// Sport of a Health workout type; nil for gym-type and everyday activities (strength, walking, mobility…).
     static func sport(for type: HKWorkoutActivityType) -> Sport? {
         switch type {
