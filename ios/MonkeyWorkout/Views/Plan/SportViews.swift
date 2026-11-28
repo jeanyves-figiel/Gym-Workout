@@ -779,6 +779,10 @@ struct SportSessionSheet: View {
     @State private var pisteOn = false
     @State private var pistes: PisteMap?
     @State private var trailsUsed: [(line: PisteMap.Line, meters: Double)] = []
+    /// Complete ski day (#1141): everything worked out once, resort and weather.
+    @State private var skiDay: SkiDay?
+    @State private var resort: String?
+    @State private var celsius: Double?
 
     /// Today's workout, when not started or done, and the type that spares what this session loaded.
     private var swap: (Session, Focus)? {
@@ -795,6 +799,22 @@ struct SportSessionSheet: View {
                     if let race = model.sportLogs.first(where: { $0.id == entry.id })?.hyrox {
                         // Hyrox race recorded on the Watch (#426): the race report.
                         HyroxReportView(race: race)
+                    } else if let track, track.points.count >= 2, entry.sport.downhill, let day = skiDay {
+                        // Ski / snowboard day (#1141, design A + C).
+                        SkiDayHeader(entry: entry, resort: resort, celsius: celsius)
+                        SkiHero(track: track, day: day, selected: $selectedRun) {
+                            SportRouteMap(track: track, sport: entry.sport, source: entry.source, minutes: entry.minutes,
+                                          scrub: scrub, runs: runs, selected: selectedRun, colour: $colour,
+                                          pistes: pistes, pisteOn: $pisteOn)
+                        }
+                        SkiDayTiles(entry: entry, day: day)
+                        SportElevationChart(track: track, byDistance: false, scrub: $scrub)
+                        SkiTimeline(track: track, day: day, pistes: pisteOn ? pistes : nil, selected: $selectedRun)
+                        SkiVitalsCard(day: day, kcal: entry.kcal)
+                        SkiStyleCard(day: day)
+                        SkiSeasonCard(id: entry.id, date: entry.start)
+                        SkiCoachCard(entry: entry, day: day)
+                        SkiShareButton(entry: entry, track: track, day: day, resort: resort)
                     } else if let track, track.points.count >= 2 {
                         SportRouteMap(track: track, sport: entry.sport, source: entry.source, minutes: entry.minutes,
                                       scrub: scrub, runs: runs, selected: selectedRun, colour: $colour,
@@ -811,7 +831,9 @@ struct SportSessionSheet: View {
                         // Rated from Health: where it was can be added here too (#832).
                         PlaceChips(place: place, sport: entry.sport).gradientCard(entry.sport.gradient, padding: 14)
                     }
-                    SportSection(entry: entry, track: track, runs: runs, selected: $selectedRun, pistes: pisteOn ? pistes : nil)
+                    if skiDay == nil {
+                        SportSection(entry: entry, track: track, runs: runs, selected: $selectedRun, pistes: pisteOn ? pistes : nil)
+                    }
                     if pisteOn { TrailsUsedCard(used: trailsUsed) }
                     Text("How did it feel?").eyebrow()
                     HStack(spacing: 8) {
@@ -871,7 +893,36 @@ struct SportSessionSheet: View {
             guard !entry.local else { return }
             track = await health.track(for: entry.id)?.thinned()
             runs = entry.sport.downhill ? track?.runs() ?? [] : []
+            guard entry.sport.downhill, var t = track, t.points.count >= 2 else { return }
+            // Riding style and weather from the workout (#1146 #1147), then the whole day at once (#1141).
+            let extras = await health.skiExtras(for: entry.id)
+            t.style = extras.style
+            celsius = extras.celsius
+            let maxHR = Self.maxHR(health.snapshot.birthYear)
+            let day = SkiDay(track: t, maxHR: maxHR)
+            track = t
+            skiDay = day
+            let season = SkiSeasonStore.shared
+            resort = season.summary(entry.id)?.resort
+            if resort == nil { resort = await SkiSeasonStore.resort(t) }
+            let pisteNames = season.summary(entry.id)?.pistes ?? []
+            season.save(SkiDaySummary(id: entry.id, date: entry.start, resort: resort, day: day, track: t, pistes: pisteNames))
+            await season.refresh(health: health, maxHR: maxHR)
         }
+        // Pistes ridden go into the season (#1148) once the piste map is on.
+        .onChange(of: pistes) { _, map in
+            guard let map, let t = track, let day = skiDay else { return }
+            let names = Array(Set(day.runs.compactMap { map.piste(for: $0.run, in: t)?.label })).sorted()
+            guard !names.isEmpty else { return }
+            SkiSeasonStore.shared.save(SkiDaySummary(id: entry.id, date: entry.start, resort: resort, day: day, track: t, pistes: names))
+        }
+    }
+
+    /// Max heart rate from age (Tanaka: 208 − 0.7 × age); nil without a birth year, then the day's highest counts.
+    static func maxHR(_ birthYear: Int?) -> Double? {
+        guard let y = birthYear else { return nil }
+        let age = Double(Calendar.current.component(.year, from: Date()) - y)
+        return age > 5 && age < 100 ? 208 - 0.7 * age : nil
     }
 
     private var header: some View {

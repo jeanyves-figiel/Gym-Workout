@@ -75,6 +75,36 @@ final class ImpactTracker {
         }
     }
 
+    /// Ski / snowboard riding style (#1146): turns, jumps and smoothness while `riding()` says a run is on. Device
+    /// motion at 200 Hz is thinned to every 4th reading (~50 Hz), plenty for turns and airtime over a long day.
+    private(set) var ride = RideStyleDetector()
+
+    func startRide(riding: @escaping @MainActor () -> Bool) {
+        stop()
+        ride = RideStyleDetector()
+        guard Self.swingsAvailable else { return }
+        let manager = CMBatchedSensorManager()
+        running = true
+        task = Task { [weak self] in
+            do {
+                var n = 0
+                for try await batch in manager.deviceMotionUpdates() {
+                    guard let self, !Task.isCancelled else { return }
+                    let on = riding()
+                    // Readings are stamped in seconds since boot; to wall-clock time.
+                    let offset = Date().timeIntervalSince1970 - ProcessInfo.processInfo.systemUptime
+                    for m in batch {
+                        n += 1
+                        guard n % 4 == 0 else { continue }
+                        let a = m.userAcceleration, g = m.gravity, r = m.rotationRate
+                        self.ride.add(userAcceleration: Vec3(a.x, a.y, a.z), gravity: Vec3(g.x, g.y, g.z), rotation: Vec3(r.x, r.y, r.z),
+                                      at: Date(timeIntervalSince1970: offset + m.timestamp), riding: on)
+                    }
+                }
+            } catch {}
+        }
+    }
+
     /// Boxing: closes the round's count when its bell rings.
     func endRound() {
         rounds.append(roundPunches)
