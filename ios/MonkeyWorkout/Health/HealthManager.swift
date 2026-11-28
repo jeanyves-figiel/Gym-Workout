@@ -1,6 +1,7 @@
 import Foundation
 import CoreLocation
 import HealthKit
+import LiftSensor
 import WorkoutEngine
 
 /// Height / weight / age entered in-app when Apple Health doesn't have them,
@@ -647,7 +648,29 @@ final class HealthManager {
             }
             points.append(.init(lat: l.coordinate.latitude, lon: l.coordinate.longitude, alt: l.altitude, speed: max(0, speed), time: l.timestamp, hr: hr))
         }
-        return SportTrack(points: points, laps: laps, lifts: lifts)
+        // Ski days recorded before the Watch marked lifts (#1135), or a stretch where it marked none (#1140): lifts found
+        // from the route's altitude with the same detector fill every gap the Watch's own lift rides leave.
+        let downhill: Set<HKWorkoutActivityType> = [.snowboarding, .downhillSkiing, .snowSports]
+        let found = downhill.contains(workout.workoutActivityType) ? Self.mergeLifts(lifts, Self.backfillLifts(points)) : lifts
+        return SportTrack(points: points, laps: laps, lifts: found)
+    }
+
+    /// The Watch's lift rides, plus route-found ones that overlap none of them, in time order.
+    nonisolated static func mergeLifts(_ watch: [SportTrack.Lap], _ route: [SportTrack.Lap]) -> [SportTrack.Lap] {
+        let extra = route.filter { r in !watch.contains { $0.start < r.end && r.start < $0.end } }
+        return (watch + extra).sorted { $0.start < $1.start }
+    }
+
+    /// Lift rides from a route alone (GPS / fused altitude), for ski days saved without lift segments (#1135).
+    nonisolated static func backfillLifts(_ points: [SportTrack.Point]) -> [SportTrack.Lap] {
+        guard points.count >= 60, let last = points.last else { return [] }
+        let d = SlopeDetector()
+        for p in points {
+            d.speed(p.speed * 3.6)
+            _ = d.add(p.alt, at: p.time)
+        }
+        _ = d.finish(at: last.time)
+        return d.lifts.compactMap { l in l.end.map { SportTrack.Lap(start: l.start, end: $0) } }
     }
 
     private func routeLocations(_ route: HKWorkoutRoute) async -> [CLLocation] {

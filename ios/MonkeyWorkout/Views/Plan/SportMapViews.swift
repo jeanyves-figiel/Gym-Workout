@@ -60,7 +60,11 @@ struct SportRouteMap: View {
     /// Ski days (#1132) and trail sports (#1133): pistes, lifts or trails under the track, and the Map | Pistes switch.
     var pistes: PisteMap? = nil
     var pisteOn: Binding<Bool>? = nil
+    /// Full-screen copy (#1139): fills the sheet, map controls, X top right.
+    var fullScreen = false
     @State private var camera: MapCameraPosition = .automatic
+    @State private var expanded = false
+    @Environment(\.dismiss) private var dismiss
 
     private struct Piece: Identifiable {
         let id: Int
@@ -158,8 +162,9 @@ struct SportRouteMap: View {
             }
         }
         .mapStyle(.standard(elevation: .realistic, emphasis: .muted))
-        .frame(height: 250)
-        .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .mapControls { if fullScreen { MapCompass(); MapPitchToggle(); MapScaleView() } }
+        .frame(height: fullScreen ? nil : 250)
+        .clipShape(RoundedRectangle(cornerRadius: fullScreen ? 0 : 24, style: .continuous))
         .overlay(alignment: .topLeading) {
             Label("\(sport.short) · \(Climbs.duration(minutes)) · \(source)", systemImage: sport.symbol)
                 .font(Theme.label(11)).foregroundStyle(.white)
@@ -169,9 +174,24 @@ struct SportRouteMap: View {
         }
         .overlay(alignment: .bottomLeading) { legend.padding(10) }
         .overlay(alignment: .topTrailing) {
-            if let pisteOn {
-                PisteToggle(on: pisteOn, loading: PisteMaps.shared.loading, word: sport.trailWord, attribution: pistes?.attribution).padding(10)
+            VStack(alignment: .trailing, spacing: 8) {
+                if fullScreen { MapCloseButton { dismiss() } }
+                if let pisteOn {
+                    PisteToggle(on: pisteOn, loading: PisteMaps.shared.loading, word: sport.trailWord, attribution: pistes?.attribution)
+                }
             }
+            .padding(10)
+        }
+        .overlay(alignment: .bottomTrailing) {
+            if !fullScreen {
+                MapExpandButton { expanded = true }.padding(10).padding(.bottom, sport.downhill ? 0 : 34)
+            }
+        }
+        .sheet(isPresented: $expanded) {
+            SportRouteMap(track: track, sport: sport, source: source, minutes: minutes, scrub: scrub, runs: runs, selected: selected,
+                          colour: $colour, pistes: pistes, pisteOn: pisteOn, fullScreen: true)
+                .ignoresSafeArea(edges: .bottom)
+                .presentationDragIndicator(.visible)
         }
         .overlay(alignment: .bottomTrailing) {
             if !sport.downhill {
@@ -506,5 +526,35 @@ struct SportSection: View {
     static func clock(_ minutes: Double) -> String {
         let s = Int((minutes * 60).rounded())
         return String(format: "%d:%02d", s / 60, s % 60)
+    }
+}
+
+/// Opens a sport map full screen (#1139).
+struct MapExpandButton: View {
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: "arrow.up.left.and.arrow.down.right").font(.system(size: 14, weight: .heavy)).foregroundStyle(.white)
+                .frame(width: 34, height: 34)
+                .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(.black.opacity(0.55)))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Full screen map")
+    }
+}
+
+/// Closes a full-screen map (#1139): X top right, like every sheet.
+struct MapCloseButton: View {
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: "xmark").font(.system(size: 15, weight: .bold)).foregroundStyle(.white)
+                .frame(width: 36, height: 36)
+                .background(Circle().fill(.black.opacity(0.6)))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Close map")
     }
 }
