@@ -681,7 +681,7 @@ final class HealthManager {
         let style = RideStyle.parse(start: w.startDate, turns: meta["MonkeyWorkoutTurns"] as? String,
                                     jumps: meta["MonkeyWorkoutJumps"] as? String, smooth: meta["MonkeyWorkoutSmooth"] as? String)
         let temp = (meta[HKMetadataKeyWeatherTemperature] as? HKQuantity)?.doubleValue(for: .degreeCelsius())
-        let hum = (meta[HKMetadataKeyWeatherHumidity] as? HKQuantity)?.doubleValue(for: .percent()).map { $0 * 100 }
+        let hum = ((meta[HKMetadataKeyWeatherHumidity] as? HKQuantity)?.doubleValue(for: .percent())).map { $0 * 100 }
         return SkiExtras(style: style, celsius: temp, humidity: hum)
     }
 
