@@ -54,18 +54,21 @@ public struct SportTrack: Equatable, Sendable {
     /// Lift rides the Watch detected live from the barometer (#1129), saved as Health segments. When present they split
     /// the runs instead of the GPS altitude, which wobbles too much to tell a slow lift from a flat stretch.
     public var lifts: [Lap]
+    /// Riding style the Watch measured (#1146): turns, jumps, smoothness. Nil from other apps.
+    public var style: RideStyle?
 
-    public init(points: [Point], laps: [Lap] = [], lifts: [Lap] = []) {
+    public init(points: [Point], laps: [Lap] = [], lifts: [Lap] = [], style: RideStyle? = nil) {
         self.points = points
         self.laps = laps
         self.lifts = lifts
+        self.style = style
     }
 
     /// At most `max` points, evenly picked (first and last kept), so maps and charts stay light.
     public func thinned(max: Int = 600) -> SportTrack {
         guard points.count > max, max > 1 else { return self }
         let step = Double(points.count - 1) / Double(max - 1)
-        return SportTrack(points: (0..<max).map { points[Int((Double($0) * step).rounded())] }, laps: laps, lifts: lifts)
+        return SportTrack(points: (0..<max).map { points[Int((Double($0) * step).rounded())] }, laps: laps, lifts: lifts, style: style)
     }
 
     /// Fastest speed in km/h, as the median of 3 neighbours so a single GPS jump doesn't count.

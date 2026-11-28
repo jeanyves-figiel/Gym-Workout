@@ -1,0 +1,60 @@
+import CoreLocation
+import Foundation
+import Observation
+import WorkoutEngine
+
+/// Ski / snowboard season (#1148): one small summary per day on snow, built once from Apple Health and kept on this
+/// iPhone, so season totals, bests, challenges and the season map open instantly. Resort names come from Apple's
+/// reverse geocoder (#1147), never a third party.
+@MainActor @Observable
+final class SkiSeasonStore {
+    static let shared = SkiSeasonStore()
+
+    private(set) var days: [SkiDaySummary] = []
+    private(set) var loading = false
+
+    private let file = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        .appendingPathComponent("ski-days.json")
+
+    init() {
+        if let data = try? Data(contentsOf: file), let saved = try? JSONDecoder().decode([SkiDaySummary].self, from: data) {
+            days = saved
+        }
+    }
+
+    func season(around date: Date) -> SkiSeason { SkiSeason(all: days, around: date) }
+
+    func summary(_ id: UUID) -> SkiDaySummary? { days.first { $0.id == id } }
+
+    /// Adds or replaces one day (the session page saves what it worked out, piste names included).
+    func save(_ s: SkiDaySummary) {
+        days.removeAll { $0.id == s.id }
+        days.append(s)
+        persist()
+    }
+
+    /// Days of this season Health has that aren't summarised yet; each route is read once.
+    func refresh(health: HealthManager, maxHR: Double?) async {
+        guard !loading else { return }
+        loading = true
+        defer { loading = false }
+        let known = Set(days.map(\.id))
+        for w in await health.downhillWorkouts(since: SkiSeason.start(of: Date())) where !known.contains(w.id) {
+            guard let track = await health.track(for: w.id)?.thinned(max: 1500) else { continue }
+            let day = SkiDay(track: track, maxHR: maxHR)
+            save(SkiDaySummary(id: w.id, date: w.start, resort: await Self.resort(track), day: day, track: track))
+        }
+    }
+
+    /// Resort or town at the day's lowest point (the base station): Apple's points of interest first, else the locality.
+    static func resort(_ track: SportTrack) async -> String? {
+        guard let low = track.points.min(by: { $0.alt < $1.alt }) else { return nil }
+        let place = try? await CLGeocoder().reverseGeocodeLocation(CLLocation(latitude: low.lat, longitude: low.lon)).first
+        return place?.areasOfInterest?.first ?? place?.locality ?? place?.name
+    }
+
+    private func persist() {
+        guard let data = try? JSONEncoder().encode(days) else { return }
+        try? data.write(to: file, options: .atomic)
+    }
+}
