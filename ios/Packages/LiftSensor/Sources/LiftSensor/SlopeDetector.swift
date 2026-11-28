@@ -72,7 +72,9 @@ public final class SlopeDetector {
             // Still at the top (or walking up to it): the run starts higher.
             if alt > top && low == top { runTop = alt; runLow = alt; runStart = t }
         }
-        verticalSpeed = Self.slope(samples.filter { t.timeIntervalSince($0.t) <= 30 })
+        // 30 s of readings; sparse ones (a reading every 10 s or so with the wrist down, #1140) take the whole minute.
+        let recent = samples.filter { t.timeIntervalSince($0.t) <= 30 }
+        verticalSpeed = Self.slope(recent.count >= 4 ? recent : samples)
         guard let v = verticalSpeed else { return [] }
         let want = wanted(v, alt: alt, at: t)
         guard want != phase else { candidate = nil; return [] }
