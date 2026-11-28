@@ -5,6 +5,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+- **Sport done today takes today's card** (#1138, design A): a session from the Watch or another app (≥ 20 min) shows on Train as today's card with a DONE stamp, time, runs / vertical / top speed (ski) or km / climb / heart rate, the route and Map & runs; the planned workout waits under it with Rest ✓ (skips it), Tomorrow (moves it) or Train (keeps it, the ride becomes a done row). Rest days show the ride too.
+
 ### Fixed
 - **Earlier ski / snowboard days get lifts and runs too** (#1135): days recorded before the Watch marked lift rides now find them from the saved route's altitude with the same detector, so History shows the lift vs run split, runs and day bar like new days.
 
