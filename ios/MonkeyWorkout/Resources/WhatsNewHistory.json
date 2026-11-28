@@ -1,6 +1,25 @@
 {
   "releases": [
     {
+      "id": "2026-11-28.1",
+      "build": 114,
+      "date": "2026-11-28",
+      "items": [
+        {
+          "symbol": "figure.snowboarding",
+          "tint": "cardio",
+          "title": "Ski & snowboard, live",
+          "body": "Lifts and runs read from your Watch's barometer, a quiet face with your wrist down, and your iPhone follows the day live, lock screen too."
+        },
+        {
+          "symbol": "map.fill",
+          "tint": "warmup",
+          "title": "Real piste & trail maps",
+          "body": "Ski, hike and bike days now show on real piste and trail maps."
+        }
+      ]
+    },
+    {
       "id": "2026-11-21.1",
       "build": 112,
       "date": "2026-11-21",

@@ -1,17 +1,23 @@
 {
-  "id": "2026-11-28.1",
+  "id": "2026-11-28.2",
   "items": [
     {
-      "symbol": "figure.snowboarding",
-      "tint": "cardio",
-      "title": "Ski & snowboard, live",
-      "body": "Lifts and runs read from your Watch's barometer, a quiet face with your wrist down, and your iPhone follows the day live, lock screen too."
+      "symbol": "mountain.2.fill",
+      "tint": "power",
+      "title": "Your ski day, complete",
+      "body": "Replay every run in 3D, heart rate per run, turns and jumps from your Watch, season bests and a story card to share."
     },
     {
-      "symbol": "map.fill",
+      "symbol": "figure.hiking",
+      "tint": "cardio",
+      "title": "Today's sport on your Train card",
+      "body": "Snowboarded or hiked today? The ride now takes your Train card, with its map and runs, and asks what to do with the planned workout. Maps open full screen."
+    },
+    {
+      "symbol": "cablecar.fill",
       "tint": "warmup",
-      "title": "Real piste & trail maps",
-      "body": "Ski, hike and bike days now show on real piste and trail maps."
+      "title": "Every ski run counted",
+      "body": "Runs and lifts now count right with your wrist down, and days recorded before the update split into lifts and runs too."
     }
   ]
 }
