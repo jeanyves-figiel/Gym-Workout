@@ -1,23 +1,11 @@
 {
-  "id": "2026-11-28.2",
+  "id": "2026-11-29.1",
   "items": [
     {
-      "symbol": "mountain.2.fill",
-      "tint": "power",
-      "title": "Your ski day, complete",
-      "body": "Replay every run in 3D, heart rate per run, turns and jumps from your Watch, season bests and a story card to share."
-    },
-    {
-      "symbol": "figure.hiking",
-      "tint": "cardio",
-      "title": "Today's sport on your Train card",
-      "body": "Snowboarded or hiked today? The ride now takes your Train card, with its map and runs, and asks what to do with the planned workout. Maps open full screen."
-    },
-    {
-      "symbol": "cablecar.fill",
-      "tint": "warmup",
-      "title": "Every ski run counted",
-      "body": "Runs and lifts now count right with your wrist down, and days recorded before the update split into lifts and runs too."
+      "symbol": "cloud.snow.fill",
+      "tint": "stretch",
+      "title": "Weather on your ski days",
+      "body": "Each ski day now shows the weather and fresh snow, from Apple Weather."
     }
   ]
 }
