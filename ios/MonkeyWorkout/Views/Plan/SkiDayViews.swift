@@ -51,6 +51,8 @@ struct SkiDayHeader: View {
     let entry: SportEntry
     let resort: String?
     let celsius: Double?
+    var weather: SkiWeather?
+    @State private var attribution = WeatherAttributionStore.shared
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
@@ -58,8 +60,25 @@ struct SkiDayHeader: View {
                 .minimumScaleFactor(0.6)
             let date = entry.start.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated))
             let times = "\(entry.start.formatted(date: .omitted, time: .shortened))–\(entry.end.formatted(date: .omitted, time: .shortened))"
-            Text([date, times, celsius.map { "\(Int($0.rounded()))°C" }].compactMap { $0 }.joined(separator: " · "))
+            Text([date, times, weather == nil ? celsius.map { "\(Int($0.rounded()))°C" } : nil].compactMap { $0 }.joined(separator: " · "))
                 .font(Theme.label(13)).foregroundStyle(Theme.muted)
+            if let weather {
+                HStack(spacing: 6) {
+                    Image(systemName: weather.symbol).symbolRenderingMode(.multicolor)
+                    Text(weather.line).font(Theme.label(13))
+                    Spacer(minLength: 4)
+                    // Apple Weather's mark and legal link (WeatherKit terms).
+                    if let legal = attribution.legal {
+                        Link(destination: legal) {
+                            AsyncImage(url: attribution.mark) { $0.resizable().scaledToFit() } placeholder: { Text(" Weather").font(Theme.label(10)) }
+                                .frame(height: 12)
+                        }
+                        .accessibilityLabel("Apple Weather, data sources")
+                    }
+                }
+                .padding(.top, 4)
+                .task { await attribution.load() }
+            }
         }
         .foregroundStyle(.white)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -600,6 +619,10 @@ struct SkiSeasonSheet: View {
                                     Text(d.date.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated))).font(Theme.label(11)).foregroundStyle(Theme.muted)
                                 }
                                 Spacer()
+                                if let w = store.weatherByDay[d.id] {
+                                    Image(systemName: w.symbol).symbolRenderingMode(.multicolor)
+                                    if w.snowCm >= 1 { Text("\(Int(w.snowCm.rounded())) cm").font(Theme.label(11)).foregroundStyle(Theme.muted) }
+                                }
                                 Text("\(Int(d.vertical.rounded()).formatted()) m ↓ · \(Int(d.topKmh.rounded())) km/h").font(Theme.label(12))
                             }
                             .foregroundStyle(.white)
