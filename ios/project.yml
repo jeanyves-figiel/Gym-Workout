@@ -68,6 +68,8 @@ targets:
         aps-environment: development
         # Home Screen widgets (#297) read the app's snapshot from this container.
         com.apple.security.application-groups: [$(APP_GROUP)]
+        # Ski day weather and fresh snow (#1147), Apple Weather.
+        com.apple.developer.weatherkit: true
     info:
       path: MonkeyWorkout/Info.plist
       properties:

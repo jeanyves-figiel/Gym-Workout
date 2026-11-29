@@ -13,13 +13,31 @@ final class SkiSeasonStore {
     private(set) var days: [SkiDaySummary] = []
     private(set) var loading = false
 
+    /// Apple Weather per day (#1147), by workout id.
+    private(set) var weatherByDay: [UUID: SkiWeather] = [:]
+
     private let file = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         .appendingPathComponent("ski-days.json")
+    private let weatherFile = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        .appendingPathComponent("ski-weather.json")
 
     init() {
         if let data = try? Data(contentsOf: file), let saved = try? JSONDecoder().decode([SkiDaySummary].self, from: data) {
             days = saved
         }
+        if let data = try? Data(contentsOf: weatherFile), let saved = try? JSONDecoder().decode([UUID: SkiWeather].self, from: data) {
+            weatherByDay = saved
+        }
+    }
+
+    /// The day's weather, fetched once from Apple Weather at the base station.
+    func weather(for id: UUID, date: Date, track: SportTrack) async -> SkiWeather? {
+        if let w = weatherByDay[id] { return w }
+        guard let low = track.points.min(by: { $0.alt < $1.alt }),
+              let w = await SkiWeather.fetch(lat: low.lat, lon: low.lon, on: date) else { return nil }
+        weatherByDay[id] = w
+        if let data = try? JSONEncoder().encode(weatherByDay) { try? data.write(to: weatherFile, options: .atomic) }
+        return w
     }
 
     func season(around date: Date) -> SkiSeason { SkiSeason(all: days, around: date) }
