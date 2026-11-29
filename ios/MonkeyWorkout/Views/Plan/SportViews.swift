@@ -783,6 +783,7 @@ struct SportSessionSheet: View {
     @State private var skiDay: SkiDay?
     @State private var resort: String?
     @State private var celsius: Double?
+    @State private var weather: SkiWeather?
 
     /// Today's workout, when not started or done, and the type that spares what this session loaded.
     private var swap: (Session, Focus)? {
@@ -801,7 +802,7 @@ struct SportSessionSheet: View {
                         HyroxReportView(race: race)
                     } else if let track, track.points.count >= 2, entry.sport.downhill, let day = skiDay {
                         // Ski / snowboard day (#1141, design A + C).
-                        SkiDayHeader(entry: entry, resort: resort, celsius: celsius)
+                        SkiDayHeader(entry: entry, resort: resort, celsius: celsius, weather: weather)
                         SkiHero(track: track, day: day, selected: $selectedRun) {
                             SportRouteMap(track: track, sport: entry.sport, source: entry.source, minutes: entry.minutes,
                                           scrub: scrub, runs: runs, selected: selectedRun, colour: $colour,
@@ -905,6 +906,7 @@ struct SportSessionSheet: View {
             let season = SkiSeasonStore.shared
             resort = season.summary(entry.id)?.resort
             if resort == nil { resort = await SkiSeasonStore.resort(t) }
+            weather = await season.weather(for: entry.id, date: entry.start, track: t)
             let pisteNames = season.summary(entry.id)?.pistes ?? []
             season.save(SkiDaySummary(id: entry.id, date: entry.start, resort: resort, day: day, track: t, pistes: pisteNames))
             await season.refresh(health: health, maxHR: maxHR)
