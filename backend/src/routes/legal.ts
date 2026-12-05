@@ -154,7 +154,7 @@ const privacy = (l: Legal) => `
 <h2>5. How we protect your data</h2>
 <ul>
 <li><b>In transit</b>: all traffic between the app and our server uses HTTPS (TLS).</li>
-<li><b>On our server</b>: the database is stored on an encrypted disk. Passwords are stored only as salted scrypt hashes; one-time codes and sign-in tokens only as hashes; 2-step secrets and Apple sign-in tokens are encrypted (AES-256-GCM).</li>
+<li><b>On our server</b>: the database is stored on an encrypted disk. Passwords are stored only as salted Argon2id hashes; one-time codes and sign-in tokens only as hashes; 2-step secrets and Apple sign-in tokens are encrypted (AES-256-GCM).</li>
 <li><b>On your device</b>: your data is cached on your iPhone and Apple Watch so the app opens instantly and works offline, protected by iOS Data Protection; sign-in tokens are kept in the iOS Keychain on this device only. Changes made offline are kept and sent automatically when the connection is back. Signing out removes the cached data from the device.</li>
 <li><b>Account security</b>: optional 2-step verification and passkeys, a fresh sign-in for sensitive changes (email, password, deleting the account), limits on sign-in attempts, a check of new passwords against known data breaches, and a list of signed-in devices you can sign out.</li>
 <li><b>Access</b>: each account can reach only its own data. Only the operator can access the server, for maintenance, restoring backups and handling reports.</li>

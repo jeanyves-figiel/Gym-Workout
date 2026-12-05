@@ -47,10 +47,29 @@ Design and controls. The repository is public: no secret values, keys, bucket na
 
 | Where | Control |
 |---|---|
-| In transit | HTTPS only (`force_https`), TLS at Fly's edge. iOS ATS without exceptions except local networking for DEV. No certificate pinning (deliberate: rotation risk). |
+| In transit | HTTPS only (`force_https`), TLS at Fly's edge (no post-quantum key exchange yet, #1159). iOS ATS without exceptions except local networking for DEV. No certificate pinning (deliberate: rotation risk). |
 | Server at rest | Fly volume encrypted. Secrets inside the DB: password hashes (Argon2id; scrypt until the member's next sign-in), codes and tokens hashed (HMAC/SHA-256), TOTP secrets AES-256-GCM (key derived from `TOTP_KEY`, stored `v2:`; `CODE_PEPPER` when unset, `v1:`, which moves to `v2:` on the member's next 2-step check, #930) and Apple refresh tokens AES-256-GCM (key derived from `CODE_PEPPER`). Training data is plain inside the encrypted volume (needed for Community and levels). |
 | Backups off-site | Gzipped and encrypted on the server (AES-256-GCM, key derived from `BACKUP_KEY` via scrypt) before upload: the storage provider only holds ciphertext. |
 | iPhone / Watch | Files written with Data Protection `completeUntilFirstUserAuthentication` (readable by widgets and the Watch after first unlock); export file `complete`. API client keeps no HTTP cache; server sends `Cache-Control: no-store`. |
+
+## Post-quantum readiness
+
+Audit 2026-12-05, epic #1163. Threat: traffic recorded today decrypted later by a large quantum computer ("harvest now, decrypt later"); signatures forged once one exists. Symmetric crypto and hashes at 256 bits stay safe; ECDH/ECDSA/RSA/Ed25519 do not.
+
+| Area | Today | Quantum status |
+|---|---|---|
+| App ↔ API TLS key exchange | iOS 26 / watchOS 26 offer `X25519MLKEM768`; Fly's edge negotiates X25519 only | **Gap, harvest-now risk** (#1159) |
+| Backend outbound TLS (SES, Polly, APNs, Apple ID, App Store Server API, Anthropic, HIBP, MonkeyGrade) | Node 24 / OpenSSL 3.5 offers `X25519MLKEM768` by default; all these endpoints pick it | Safe |
+| Off-site backup upload | Tigris `fly.storage.tigris.dev` X25519 only (`t3.storage.dev` does ML-KEM); payload already AES-256-GCM | Low (#1160) |
+| Passwords, codes, tokens | Argon2id / scrypt, HMAC-SHA-256, SHA-256 | Safe |
+| Access tokens | JWT HS256 (≥ 32-char secret) | Safe |
+| Secrets in DB, backups | AES-256-GCM, HKDF / scrypt keys; Fly volume encryption | Safe |
+| TOTP | HMAC-SHA1 (RFC 6238) | Safe |
+| Remote config signing (off, #926) | Ed25519 | Migrate to hybrid Ed25519 + ML-DSA-65 when enabled (#1161) |
+| TLS certificates, passkeys (ES256), Apple JWS (ES256), Sign in with Apple (RS256), APNs JWT (ES256) | Vendor-controlled | Watch list in #1163; no harvest-now risk |
+| Members on iOS < 26 (deployment target 18) | Classical TLS | Cannot be fixed server-side |
+
+Check: workflow **PQ TLS check** (monthly + manual) runs `openssl s_client -groups X25519MLKEM768` against our hosts and vendors and writes a table to the job summary.
 
 ## Backups
 
