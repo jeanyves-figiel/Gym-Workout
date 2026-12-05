@@ -1,0 +1,19 @@
+name: PQ TLS probe (temporary)
+on:
+  push:
+    branches: [claude/project-thread-7kvog8]
+permissions: {}
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Hybrid ML-KEM key exchange per endpoint
+        run: |
+          docker run --rm alpine:3.22 sh -c '
+          apk add -q openssl >/dev/null; openssl version
+          for h in workout.monkeygrade.cloud workout-staging.monkeygrade.cloud monkeyworkout-prod.fly.dev email.eu-central-2.amazonaws.com polly.eu-central-1.amazonaws.com fly.storage.tigris.dev t3.storage.dev api.push.apple.com appleid.apple.com api.storekit.itunes.apple.com api.anthropic.com api.monkeygrade.cloud api.pwnedpasswords.com; do
+            echo "== $h"
+            echo | timeout 15 openssl s_client -connect $h:443 -servername $h -groups X25519MLKEM768 2>&1 | grep -iE "Negotiated TLS1.3 group|^Server Temp Key|Protocol *:|Peer signature type|alert|errno" | head -4
+            echo "-- default offer (X25519MLKEM768:X25519:P-256):"
+            echo | timeout 15 openssl s_client -connect $h:443 -servername $h -groups X25519MLKEM768:X25519:P-256 2>&1 | grep -iE "Negotiated TLS1.3 group|Peer signature type" | head -2
+          done'
