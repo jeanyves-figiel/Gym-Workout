@@ -5,6 +5,12 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Security
+- **Post-quantum readiness audit** (#1163): crypto inventory and quantum status in `docs/security.md`; new workflow **PQ TLS check** (monthly + manual) shows which of our and our vendors' hosts negotiate hybrid `X25519MLKEM768`. Found: API TLS at Fly's edge is X25519 only (#1159); backups via `fly.storage.tigris.dev` classical (#1160); remote config signing should go hybrid ML-DSA when enabled (#1161).
+
+### Fixed
+- **Privacy policy password wording** (#1162): says Argon2id (since #762), not scrypt.
+
 ### Added
 - **Ski day weather and fresh snow** (#1147): Apple Weather (WeatherKit) for the day at the resort base: conditions symbol, low / high °C, fresh snow cm, wind when strong, with the Apple Weather mark and legal link; season days show it too. Fetched once per day, kept on the iPhone (`SkiWeather`, `ski-weather.json`). App entitlement `com.apple.developer.weatherkit` (enabled on the App ID 2026-11-29).
 
