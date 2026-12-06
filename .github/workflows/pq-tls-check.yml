@@ -1,0 +1,27 @@
+name: PQ TLS check
+# Post-quantum readiness (#1163): which hosts negotiate hybrid ML-KEM key exchange. Report only, never fails.
+on:
+  schedule:
+    - cron: '17 6 3 * *'
+  workflow_dispatch:
+permissions: {}
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Probe X25519MLKEM768
+        run: |
+          {
+            echo "| Host | Hybrid ML-KEM | Group picked from X25519MLKEM768:X25519 |"
+            echo "|---|---|---|"
+          } >> "$GITHUB_STEP_SUMMARY"
+          docker run --rm alpine:3.22 sh -c '
+            apk add -q openssl >/dev/null
+            for h in workout.monkeygrade.cloud workout-staging.monkeygrade.cloud fly.storage.tigris.dev t3.storage.dev email.eu-central-2.amazonaws.com polly.eu-central-1.amazonaws.com api.push.apple.com appleid.apple.com api.storekit.itunes.apple.com api.anthropic.com api.pwnedpasswords.com; do
+              only=$(echo | timeout 15 openssl s_client -connect $h:443 -servername $h -groups X25519MLKEM768 2>&1 | sed -n "s/^Negotiated TLS1.3 group: //p")
+              pick=$(echo | timeout 15 openssl s_client -connect $h:443 -servername $h -groups X25519MLKEM768:X25519 2>&1 | sed -n "s/^Negotiated TLS1.3 group: //p")
+              [ "$only" = X25519MLKEM768 ] && ok=yes || ok=no
+              echo "| $h | $ok | ${pick:-?} |"
+            done' >> "$GITHUB_STEP_SUMMARY"
+          cat "$GITHUB_STEP_SUMMARY"
