@@ -6,6 +6,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Security
+- **Post-quantum TLS live on staging, step 2** (#1159): staging passes 443 through to the server (`[[services]]` with `proxy_proto` → 8443) so members on iOS 26 get hybrid `X25519MLKEM768`; port 80 stays plain for Let's Encrypt and the https redirect. **Fly setup** gets `dedicated_ipv4` (TCP passthrough needs a dedicated IPv4; shared one released). Production unchanged until staging is verified.
 - **Post-quantum TLS in the server, step 1** (#1159): the backend can terminate TLS itself with hybrid `X25519MLKEM768` first (classical X25519 / P-256 fallback for iOS < 26), since Fly's edge has no ML-KEM. Own minimal ACME client (no new dependency) gets a Let's Encrypt certificate over HTTP-01 (`GET /.well-known/acme-challenge/:token`), keeps it in `/data/tls` and renews it in the background; listener on `TLS_PORT` reads the client IP from the PROXY protocol header and drops client-written `Fly-Client-IP` / `X-Forwarded-*`; plain port-80 requests get 308 to https. On for staging and prod hosts via `TLS_HOSTS`; traffic reaches it only after step 2 (dedicated IPv4 + TCP passthrough, docs/infrastructure.md). Tests `tls.test.ts`.
 
 ### Security

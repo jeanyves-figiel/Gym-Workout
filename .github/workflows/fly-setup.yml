@@ -14,6 +14,10 @@ on:
         description: 'Fly organization slug'
         required: true
         default: 'personal'
+      dedicated_ipv4:
+        description: 'Dedicated IPv4, shared one released (#1159: needed for TLS passthrough; ~$2/month, owner OK 2026-12-12)'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -112,6 +116,23 @@ jobs:
           else
             echo "No machines yet: the first deploy picks the secrets up."
           fi
+      # Post-quantum TLS (#1159): Fly passes raw TCP on 443 only to a dedicated IP. Allocated once; the shared
+      # IPv4 goes after it so DNS has one answer.
+      - name: Dedicated IPv4
+        if: inputs.dedicated_ipv4
+        run: |
+          # The server must already hold its own certificate (step 1, TLS_HOSTS), or 443 breaks after the switch.
+          flyctl ssh console -a "$FLY_APP" -C "node -e \"const x=new (require('crypto').X509Certificate)(require('fs').readFileSync('/data/tls/cert.pem'));console.log('tls cert',x.subjectAltName,'until',x.validTo)\"" \
+            || { echo "::error::no /data/tls/cert.pem yet: deploy with TLS_HOSTS first and check Fly logs for 'tls:'"; exit 1; }
+          flyctl ips list -a "$FLY_APP"
+          ips=$(flyctl ips list -a "$FLY_APP" --json)
+          if echo "$ips" | jq -e '.[] | select(.Type == "v4")' >/dev/null; then echo "dedicated IPv4 exists"
+          else flyctl ips allocate-v4 -a "$FLY_APP" --yes; fi
+          ips=$(flyctl ips list -a "$FLY_APP" --json)
+          if echo "$ips" | jq -e '.[] | select(.Type == "v4")' >/dev/null; then
+            for a in $(echo "$ips" | jq -r '.[] | select(.Type == "shared_v4") | .Address'); do flyctl ips release "$a" -a "$FLY_APP"; done
+          fi
+          { echo "### IPs of \`$FLY_APP\`"; echo '```'; flyctl ips list -a "$FLY_APP"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: TLS certificate
         run: |
           flyctl certs show "$HOSTNAME" -a "$FLY_APP" >/dev/null 2>&1 || flyctl certs add "$HOSTNAME" -a "$FLY_APP"

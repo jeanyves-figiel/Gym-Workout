@@ -66,6 +66,6 @@ Fly's edge only does classical X25519 key exchange, so the server terminates TLS
 
 Rollout, staging first, prod only with the owner's promote OK:
 1. Deploy with `TLS_HOSTS` (fly.*.toml): Fly still terminates 443; the app gets its certificate (log `tls: certificate for … valid until …`).
-2. Dedicated IPv4 per app (Fly passes raw TCP only on dedicated IPs; ~$2/month each, owner OK), then replace `[http_service]` with two `[[services]]`: port 80 `handlers=['http']`, `force_https=false` → 8080 (with the `/healthz` check); port 443 `handlers=['proxy_proto']` → 8443, `concurrency type='connections'`. Verify with **PQ TLS check**.
+2. Dedicated IPv4 per app (Fly passes raw TCP only on dedicated IPs; ~$2/month each, owner OK 2026-12-12): **Fly setup** with `dedicated_ipv4` (allocates it, releases the shared IPv4). Then replace `[http_service]` with two `[[services]]`: port 80 `handlers=['http']`, `force_https=false` → 8080 (with the `/healthz` check); port 443 `handlers=['proxy_proto']` → 8443, `concurrency type='connections'`, TCP check. Staging done in #1159 step 2; production follows after staging is verified. Verify with **PQ TLS check**.
 3. Back out: restore `[http_service]` and deploy; Fly's own certificate (`flyctl certs`) stays in place for that.
 
