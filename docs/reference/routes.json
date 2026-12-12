@@ -1,6 +1,10 @@
 [
   {
     "method": "GET",
+    "path": "/.well-known/acme-challenge/:token"
+  },
+  {
+    "method": "GET",
     "path": "/.well-known/apple-app-site-association"
   },
   {

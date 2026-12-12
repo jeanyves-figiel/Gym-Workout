@@ -25,7 +25,7 @@ flowchart LR
 
 ## DNS
 
-Domain `monkeygrade.cloud` in Cloudflare (shared with the owner's other apps: add only, never change other records). `workout` and `workout-staging` are DNS-only CNAMEs to the Fly apps; Fly issues the TLS certificates.
+Domain `monkeygrade.cloud` in Cloudflare (shared with the owner's other apps: add only, never change other records). `workout` and `workout-staging` are DNS-only CNAMEs to the Fly apps; Fly issues the TLS certificates for its edge.
 
 ## Third-party services
 
@@ -53,3 +53,19 @@ Non-secret settings are `[env]` in `fly.*.toml` (e.g. `NODE_ENV`, `DB_PATH`, `MA
 - **Hourly off-site copies** (#923): with the Tigris bucket set, the API also uploads an encrypted copy every hour (`hourly/app-<YYYY-MM-DDTHH>.db.enc`, same `BACKUP_KEY`, kept 48 h, `BACKUP_OFFSITE_HOURS`, `0` = off), so a lost volume costs at most an hour. Uploads stream (file → gzip → AES-256-GCM → temp file beside it → 16 MB multipart parts), so RAM use does not grow with the database. **Fly backups** → offsite-fetch takes `YYYY-MM-DDTHH` too.
 - **Fly backups** runs daily at 04:30 UTC (snapshot check) and on demand: status, backup-now, snapshot-now, verify, retention, restore, member-restore, member-delete, off-site setup / rotate / fetch.
 - Crash reports: **TestFlight crashes** and **Symbolicate crash** workflows.
+
+## Post-quantum TLS (#1159)
+
+Fly's edge only does classical X25519 key exchange, so the server terminates TLS itself with hybrid `X25519MLKEM768` first (`backend/src/tls/`, groups `TLS_GROUPS`).
+
+| Part | How |
+|---|---|
+| Certificate | `CertManager`: own minimal ACME client (no npm dependency), Let's Encrypt HTTP-01 via `GET /.well-known/acme-challenge/:token` on port 80, EC P-256 key. Account key, key and chain in `/data/tls` (0600). Checked at start and every 12 h, renewed 30 days before expiry, 1 h retry after a failure; renewals swap in without a restart. `TLS_HOSTS` turns it on. |
+| Listener | `startDirectTls` on `TLS_PORT` (8443): PROXY protocol v1/v2 header first (`TLS_PROXY_PROTOCOL=off` only for local tests), then TLS 1.2+ into the same Fastify app over HTTP/1.1. Client IP = PROXY header address; client-written `Fly-Client-IP` / `X-Forwarded-*` are dropped. |
+| Plain port | 8080 keeps health checks and HTTP-01; with `TLS_HOSTS`, requests Fly forwards as plain `http` get 308 to https. |
+
+Rollout, staging first, prod only with the owner's promote OK:
+1. Deploy with `TLS_HOSTS` (fly.*.toml): Fly still terminates 443; the app gets its certificate (log `tls: certificate for … valid until …`).
+2. Dedicated IPv4 per app (Fly passes raw TCP only on dedicated IPs; ~$2/month each, owner OK), then replace `[http_service]` with two `[[services]]`: port 80 `handlers=['http']`, `force_https=false` → 8080 (with the `/healthz` check); port 443 `handlers=['proxy_proto']` → 8443, `concurrency type='connections'`. Verify with **PQ TLS check**.
+3. Back out: restore `[http_service]` and deploy; Fly's own certificate (`flyctl certs`) stays in place for that.
+

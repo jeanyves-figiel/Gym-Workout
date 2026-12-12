@@ -15,6 +15,7 @@ import { createBreachChecker } from './hibp.ts';
 import type { Mailer } from './mailer.ts';
 import { type ApnsSender, createApnsSender } from './push/apns.ts';
 import { PushService } from './push/service.ts';
+import { kClientIp } from './tls/direct.ts';
 import { accountRoutes } from './routes/account.ts';
 import { followerIds } from './community/moderation.ts';
 import { communityPublicRoutes, communityRoutes } from './routes/community.ts';
@@ -92,6 +93,8 @@ export interface AppDeps {
   appStore?: AppStoreDecoder;
   /** WebAuthn verification (#257); injectable for tests. */
   webauthn?: WebAuthnVerifier;
+  /** HTTP-01 tokens of a certificate being issued (#1159), from `CertManager.tokens`. */
+  acmeTokens?: ReadonlyMap<string, string>;
   /** Workout chat model (#381); defaults to Claude when ANTHROPIC_API_KEY is set. Injectable for tests. */
   coach?: CoachModel;
   /** Weekly Coach review model (#867); defaults to Claude when ANTHROPIC_API_KEY is set. Injectable for tests. */
@@ -129,7 +132,11 @@ const name = z.string().trim().min(1).max(80);
  * so any caller could pick a fresh value per request (#432). Used for rate limits and per-IP login lockout.
  */
 export const clientIp = (req: FastifyRequest): string =>
-  (req.headers['fly-client-ip'] as string | undefined)?.trim() || req.socket.remoteAddress || req.ip;
+  // Direct TLS (#1159): the PROXY header's address; the request's own Fly-Client-IP was stripped as client-written.
+  (req.socket as unknown as Record<symbol, string | undefined>)[kClientIp] ||
+  (req.headers['fly-client-ip'] as string | undefined)?.trim() ||
+  req.socket.remoteAddress ||
+  req.ip;
 
 const device = (req: FastifyRequest) => (req.headers['x-device-name'] as string | undefined) ?? req.headers['user-agent'];
 
@@ -142,7 +149,7 @@ export const buildApp = (deps: AppDeps): FastifyInstance => {
     logger: deps.logger
       ? {
           serializers: {
-            req: (req) => ({ method: req.method, url: logUrl(req.url), host: req.host, remoteAddress: req.ip, remotePort: req.socket?.remotePort }),
+            req: (req) => ({ method: req.method, url: logUrl(req.url), host: req.host, remoteAddress: clientIp(req), remotePort: req.socket?.remotePort }),
           },
         }
       : false,
@@ -220,6 +227,18 @@ export const buildApp = (deps: AppDeps): FastifyInstance => {
   });
 
   // Mail transport is exposed so the staging smoke test can tell real delivery from console logging.
+  // Let's Encrypt HTTP-01 (#1159): key authorizations while a certificate is being issued; plain HTTP on port 80.
+  app.get<{ Params: { token: string } }>('/.well-known/acme-challenge/:token', async (req, reply) => {
+    const v = deps.acmeTokens?.get(req.params.token);
+    if (!v) return reply.status(404).send({ error: 'not_found', message: 'Unknown challenge.' });
+    return reply.type('text/plain').send(v);
+  });
+  // Plain HTTP from port 80 once Fly passes 443 through (#1159): Fly no longer redirects, so this server does.
+  if (deps.config.tls)
+    app.addHook('onRequest', async (req, reply) => {
+      if (req.headers['x-forwarded-proto'] !== 'http' || req.url === '/healthz' || req.url.startsWith('/.well-known/acme-challenge/')) return;
+      return reply.redirect(`https://${req.host.replace(/:\d+$/, '')}${req.url}`, 308);
+    });
   app.get('/healthz', async () => ({ ok: true, mail: deps.config.mail.transport }));
 
   communityPublicRoutes(app, deps.db, deps.config.appName);

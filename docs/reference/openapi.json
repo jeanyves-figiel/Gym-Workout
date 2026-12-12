@@ -122,6 +122,38 @@
         }
       }
     },
+    "/.well-known/acme-challenge/{token}": {
+      "get": {
+        "tags": [
+          "Health and well-known"
+        ],
+        "summary": "Let's Encrypt HTTP-01 key authorization (text/plain) while the server certificate is issued (#1159, TLS_HOSTS)",
+        "description": "Errors / limits: 404 not_found for unknown tokens",
+        "parameters": [
+          {
+            "name": "token",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "security": [],
+        "responses": {
+          "default": {
+            "description": "See summary. Errors: `{error, message}`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/privacy": {
       "get": {
         "tags": [
