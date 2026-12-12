@@ -12,6 +12,7 @@ Table columns: **Method**, **Path**, **Auth** (`–` public, `Bearer` access tok
 |---|---|---|---|---|
 | GET | `/healthz` | – | Liveness for Fly checks → `{ok, mail}` (`mail` = transport: `ses`, `smtp` or `console`) | |
 | GET | `/.well-known/apple-app-site-association` | – | AASA JSON for passkeys (`webcredentials`) on this host | 404 `not_found` when not configured |
+| GET | `/.well-known/acme-challenge/:token` | – | Let's Encrypt HTTP-01 key authorization (`text/plain`) while the server certificate is issued (#1159, `TLS_HOSTS`) | 404 `not_found` for unknown tokens |
 
 ## Legal pages
 

@@ -75,6 +75,11 @@ export interface Config {
   /** Encrypted off-site copy (#313): Fly Tigris bucket (secrets set by `flyctl storage create`) + BACKUP_KEY. Unset → off. */
   offsite?: OffsiteConfig;
   /**
+   * TLS in this process (#1159): certificate from Let's Encrypt for `hosts` (TLS_HOSTS), served on `port` when Fly
+   * passes raw TCP through. Unset = Fly's edge terminates TLS as before.
+   */
+  tls?: { hosts: string[]; port: number; proxyProtocol: boolean; dir: string; directory: string };
+  /**
    * Over-the-air config and content packs (#583): `dir` holds `config.json` + `packs/*.json` (shipped in the image, so
    * staging gets them first and Promote to production takes the same files). CONTENT_SIGNING_KEY (base64 Ed25519
    * PKCS#8 DER) signs `/v1/app-config`; unset → unsigned, the app then checks pack hashes only.
@@ -240,6 +245,15 @@ export const loadConfig = (env: NodeJS.ProcessEnv = process.env): Config => {
             keepHours: env.BACKUP_OFFSITE_HOURS === '0' ? 0 : positiveInt(env.BACKUP_OFFSITE_HOURS, 48),
           }
         : undefined,
+    tls: env.TLS_HOSTS?.trim()
+      ? {
+          hosts: env.TLS_HOSTS.split(',').map((h) => h.trim().toLowerCase()).filter(Boolean),
+          port: Number(env.TLS_PORT ?? 8443),
+          proxyProtocol: env.TLS_PROXY_PROTOCOL !== 'off',
+          dir: env.TLS_DIR || join(dirname(env.DB_PATH ?? (prod ? '/data/app.db' : './data/dev.db')), 'tls'),
+          directory: env.ACME_DIRECTORY || 'https://acme-v02.api.letsencrypt.org/directory',
+        }
+      : undefined,
     remote: { dir: env.CONTENT_DIR || join(import.meta.dirname, '..', 'content'), signingKey: env.CONTENT_SIGNING_KEY || undefined },
   };
 };

@@ -16,6 +16,11 @@ primary_region = 'fra'
   # Passkeys (#257): app has webcredentials:workout-staging.monkeygrade.cloud in Associated Domains.
   WEBAUTHN_RP_ID = 'workout-staging.monkeygrade.cloud'
   # Legal + support pages /privacy /terms /support (#125).
+  # Post-quantum TLS in our own process (#1159, step 1): Let's Encrypt certificate for this host on the volume
+  # (/data/tls), issued over port 80 while Fly's edge still terminates 443. The direct TLS listener on TLS_PORT
+  # (hybrid X25519MLKEM768) only gets traffic after step 2 switches 443 to TCP passthrough (docs/infrastructure.md).
+  TLS_HOSTS = 'workout-staging.monkeygrade.cloud'
+  TLS_PORT = '8443'
   LEGAL_OPERATOR = 'MonkeyWorkout by Figiel'
   LEGAL_ADDRESS = 'Schulstrasse 31, 8952 Schlieren, Switzerland'
   LEGAL_EMAIL = 'contact@monkeygrade.cloud'

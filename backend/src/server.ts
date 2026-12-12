@@ -6,6 +6,8 @@ import { openDb } from './db.ts';
 import { OffsiteStore } from './offsite.ts';
 import { createMailer } from './mailer.ts';
 import { startPurgeJob } from './purge.ts';
+import { CertManager } from './tls/certs.ts';
+import { type DirectTls, startDirectTls } from './tls/direct.ts';
 
 const config = loadConfig();
 let restored: string | undefined;
@@ -16,7 +18,11 @@ try {
   restoreError = (e as Error).message;
 }
 const db = openDb(config.dbPath);
+// TLS in this process (#1159). The certificate is issued over port 80 (HTTP-01) while Fly's edge may still
+// terminate 443, so the switch to TCP passthrough finds a certificate ready.
+const certs = config.tls && new CertManager({ ...config.tls, log: (m) => console.log(m) });
 const app = buildApp({
+  acmeTokens: certs ? certs.tokens : undefined,
   config,
   db,
   mailer: createMailer(config),
@@ -60,6 +66,8 @@ const shutdown = async () => {
   stopPurge();
   stopBackup();
   stopHourly();
+  certs?.stop();
+  await direct?.close();
   await app.close();
   db.close();
   process.exit(0);
@@ -67,4 +75,16 @@ const shutdown = async () => {
 process.on('SIGTERM', shutdown);
 process.on('SIGINT', shutdown);
 
+let direct: DirectTls | undefined;
 await app.listen({ host: config.host, port: config.port });
+if (certs && config.tls) {
+  certs.start();
+  direct = await startDirectTls({
+    app,
+    host: config.host,
+    port: config.tls.port,
+    context: () => certs.context,
+    proxyProtocol: config.tls.proxyProtocol,
+    log: (m) => app.log.info(m),
+  });
+}
