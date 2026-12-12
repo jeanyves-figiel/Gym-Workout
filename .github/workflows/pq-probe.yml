@@ -1,0 +1,18 @@
+name: PQ TLS probe (temporary)
+on:
+  push:
+    branches: ['claude/pq-verify-*']
+permissions: {}
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          docker run --rm alpine:3.22 sh -c '
+          apk add -q openssl >/dev/null
+          for h in workout.monkeygrade.cloud workout-staging.monkeygrade.cloud monkeyworkout-prod.fly.dev fly.storage.tigris.dev; do
+            echo "== $h"
+            echo | timeout 15 openssl s_client -connect $h:443 -servername $h -groups X25519MLKEM768 2>&1 | grep -E "Negotiated TLS1.3 group|^subject=|^issuer=|NotAfter|ALPN" | head -5
+            echo | timeout 15 openssl s_client -connect $h:443 -servername $h 2>/dev/null | openssl x509 -noout -enddate -serial 2>/dev/null
+            getent hosts $h | head -2
+          done'
