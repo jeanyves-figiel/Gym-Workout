@@ -15,6 +15,7 @@ MonkeyWorkout is an iPhone + Apple Watch gym app (SwiftUI) with a Node API. The 
 | Security, data protection, threat model | [security.md](security.md) |
 | Security alerts (CodeQL, secret scanning, Dependabot): capture and triage | [security-alerts.md](security-alerts.md) |
 | Hosting and third-party services | [infrastructure.md](infrastructure.md) |
+| Cost guardrails: AI budgets, alerts, vendor caps | [cost-guardrails.md](cost-guardrails.md) |
 | CI/CD, release flow, TestFlight, What's new | [ci-cd.md](ci-cd.md) |
 | Subscriptions (MonkeyWorkout Pro) | [subscriptions.md](subscriptions.md) |
 | Legal pages | [legal.md](legal.md) |

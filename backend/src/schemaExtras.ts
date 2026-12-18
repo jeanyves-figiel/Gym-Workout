@@ -121,6 +121,11 @@ export const ensureSchemaExtras = (db: DB): void => {
       count INTEGER NOT NULL,
       PRIMARY KEY (user_id, day)
     );
+    -- Cost guardrails (#1168): alerts already sent, one per threshold per period ('day:2026-12-18:80'), costGuard.ts.
+    CREATE TABLE IF NOT EXISTS cost_alerts (
+      key TEXT PRIMARY KEY,
+      at TEXT NOT NULL
+    );
     -- AI usage (#877): paid model calls per UTC day, feature and model, no member ids (aiUsage.ts, admin ai-usage).
     CREATE TABLE IF NOT EXISTS ai_call_log (
       day TEXT NOT NULL,

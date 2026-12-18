@@ -5,7 +5,8 @@ import type { Synthesize } from '../coach/polly.ts';
 import { CALL_NAME, type CoachStyle, STUDIO_VOICES, STYLES, type VoiceLine, callLine, ssml, voiceLines } from '../coach/voiceLines.ts';
 import type { DB } from '../db.ts';
 import { ApiError } from '../errors.ts';
-import { reserveGlobal } from '../quota.ts';
+import { recordAiCall } from '../coach/models.ts';
+import { aiBudgetSpent, reserveAmount, reserveGlobal } from '../quota.ts';
 import { DAY, throttleCount, throttleHit } from '../throttle.ts';
 
 /** Different call names a member may have recorded per day (#432): each new name is a paid Polly run. */
@@ -29,7 +30,7 @@ export const coachVoiceRoutes = (
   r: FastifyInstance,
   synth: Synthesize | undefined,
   cacheDir: string | undefined,
-  opts: { warm?: boolean; retryMs?: number; db?: DB; now?: () => Date; aiDailyLimit?: number } = {},
+  opts: { warm?: boolean; retryMs?: number; db?: DB; now?: () => Date; aiDailyLimit?: number; pollyDailyChars?: number } = {},
 ): { forget: (userId: string) => void } => {
   const lines = voiceLines();
   const clock = opts.now ?? (() => new Date());
@@ -45,13 +46,19 @@ export const coachVoiceRoutes = (
   let running = 0;
   const waiting: (() => void)[] = [];
   const polly = async (text: string, voice: string): Promise<Buffer> => {
+    // Cost guardrails (#1168): no new recording once the US$ budget or the day's Polly characters are spent.
+    if (aiBudgetSpent()) throw new Error('AI budget spent');
+    if (opts.db && opts.pollyDailyChars !== undefined && !reserveAmount(opts.db, `polly-chars:${clock().toISOString().slice(0, 10)}`, text.length, opts.pollyDailyChars))
+      throw new Error('Polly daily characters spent');
     // `while`: a slot freed by a finishing call can be taken by a new caller before the woken one runs.
     while (running >= 2) await new Promise<void>((go) => waiting.push(go));
     running += 1;
     try {
       for (let attempt = 0; ; attempt += 1) {
         try {
-          return await synth!(text, voice);
+          const mp3 = await synth!(text, voice);
+          recordAiCall({ feature: 'voice', model: 'polly-neural', ok: true, input: text.length, output: 0, cacheRead: 0, cacheWrite: 0 });
+          return mp3;
         } catch (e) {
           if (attempt >= 5 || !/rate exceeded|throttl|HTTP 429/i.test((e as Error).message)) throw e;
           await new Promise((wait) => setTimeout(wait, retryMs * 2 ** attempt));

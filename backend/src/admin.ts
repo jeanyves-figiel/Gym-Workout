@@ -15,6 +15,7 @@
  */
 import { parseArgs } from 'node:util';
 import { aiUsageReport } from './aiUsage.ts';
+import { spendUsd } from './costGuard.ts';
 import { pendingSuggestions, reviewSuggestion } from './community/challenges.ts';
 import { loadConfig } from './config.ts';
 import { openDb } from './db.ts';
@@ -129,6 +130,11 @@ switch (cmd) {
     const r = aiUsageReport(db, days, new Date(), config.aiDailyLimit);
     const usd = (v: number) => `$${v.toFixed(2)}`;
     console.log(`AI usage, last ${days} day(s): ${usd(r.totalUsd)}`);
+    // Cost guardrails (#1168): today's and this month's estimated spend against the US$ budgets.
+    const today = new Date().toISOString().slice(0, 10);
+    const b = config.costBudget;
+    const cap = (v: number) => (v > 0 ? usd(v) : 'no cap');
+    console.log(`Budget today: ${usd(spendUsd(db, today, today))} / ${cap(b.dailyUsd)} · month: ${usd(spendUsd(db, `${today.slice(0, 7)}-01`, today))} / ${cap(b.monthlyUsd)} · Polly ${b.pollyDailyChars} chars/day`);
     console.table(r.days.map((d) => ({ day: d.day, calls: d.calls, failures: d.failures, cost: usd(d.costUsd), cap: `${d.capUsed} / ${d.cap}` })));
     console.table(
       r.rows.map((x) => ({

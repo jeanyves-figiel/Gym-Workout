@@ -39,6 +39,9 @@ export const onAiCall = (fn: ((c: AiCall) => void) | undefined) => {
   sink = fn;
 };
 
+/** Records a paid call that doesn't go through `tracked` (Polly voices, #1168). */
+export const recordAiCall = (c: AiCall) => sink?.(c);
+
 interface Usage {
   input_tokens?: number | null;
   output_tokens?: number | null;
@@ -72,6 +75,8 @@ export const PRICES: Record<string, [number, number, number, number]> = {
   'claude-opus-5-5': [4, 20, 0.2, 5],
   'claude-sonnet-5-5': [2, 10, 0.2, 2.5],
   'claude-haiku-5-5': [0.1, 0.5, 0.01, 0.125],
+  // Amazon Polly neural voices (#1168): `input` counts characters, US$16 per million.
+  'polly-neural': [16, 0, 0, 0],
 };
 
 export const costUsd = (model: string, input: number, output: number, cacheRead: number, cacheWrite: number) => {

@@ -324,6 +324,11 @@ CREATE INDEX community_reports_target ON community_reports(target_type, target_i
 
 CREATE INDEX community_reports_target_user ON community_reports(target_user_id, target_type);
 
+CREATE TABLE cost_alerts (
+      key TEXT PRIMARY KEY,
+      at TEXT NOT NULL
+    );
+
 CREATE TABLE custom_exercises (
      id TEXT PRIMARY KEY,
      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,

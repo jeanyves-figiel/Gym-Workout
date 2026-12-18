@@ -34,7 +34,7 @@ Domain `monkeygrade.cloud` in Cloudflare (shared with the owner's other apps: ad
 | Fly.io | Hosting, volumes, snapshots, Tigris object storage | Paid account; `FLY_API_TOKEN` in GitHub |
 | Amazon SES (eu-central-2, Zurich) | Email codes and notices from `no-reply@monkeygrade.cloud` | HTTPS API with SigV4 (Zurich has no SMTP endpoint); dedicated IAM user; `SMTP_URL` alternative; without either, codes go to logs (DEV) |
 | Amazon Polly (neural) | Studio coach voices | Each line synthesized once per voice, cached on the volume |
-| Anthropic API | Coach chat, gym scan, food scan | Daily caps per member and global |
+| Anthropic API | Coach chat, gym scan, food scan | Daily caps per member and global, US$ day/month budget + email alerts ([cost-guardrails.md](cost-guardrails.md)) |
 | Apple | Sign in with Apple (token, revoke), APNs push, App Store Server Notifications V2, StoreKit 2 | Keys as Fly secrets |
 | Have I Been Pwned | Breached-password check | k-anonymity, fails open |
 | Open Food Facts | Barcode lookups from the app | Called from the device |

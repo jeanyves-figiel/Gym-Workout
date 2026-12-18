@@ -117,7 +117,7 @@ Rules: each cloud credential has least privilege (the SES IAM user may send mail
 | Member data | Server or volume loss | Snapshots, daily verified backups, encrypted off-site copy, restore drills |
 | Member data | Backup provider breach | Client-side encryption before upload |
 | Community | Abuse, harassment, objectionable content | Guidelines acceptance, word filter, AI check refusing flagged shares (#871), reports with auto-hide, blocks, moderation email (App Store 1.2) |
-| Paid services | Cost abuse (Claude, Polly) | Pro gating when enforced, per-member daily caps, global daily cap (call-name recordings included), email-verified or aged accounts only for scans |
+| Paid services | Cost abuse (Claude, Polly) | Pro gating when enforced, per-member daily caps, global daily cap (call-name recordings included), US$ day/month budget breaker + alerts, Polly characters per day (#1168), email-verified or aged accounts only for scans |
 | API | Request floods, large bodies | Per-IP rate limits keyed on Fly's client IP, body limits, row and byte quotas, daily caps on achievement and buddy pushes |
 | Images | Location leak, parser bugs | JPEG only, metadata stripped, size and dimension caps |
 | Webhooks | Forged App Store notifications | JWS chain verified to Apple Root CA - G3, bundle id and environment checked |
