@@ -56,16 +56,15 @@ Non-secret settings are `[env]` in `fly.*.toml` (e.g. `NODE_ENV`, `DB_PATH`, `MA
 
 ## Post-quantum TLS (#1159)
 
-Fly's edge only does classical X25519 key exchange, so the server terminates TLS itself with hybrid `X25519MLKEM768` first (`backend/src/tls/`, groups `TLS_GROUPS`).
+Fly's edge negotiates hybrid `X25519MLKEM768` since about 2026-12-07 (verified 2026-12-12 with **PQ TLS check**), so TLS stays at the edge on both apps (`[http_service]`, shared IPv4). Before that, the server got its own TLS path, which is kept switched off as a fallback in case Fly's edge ever loses ML-KEM (the monthly **PQ TLS check** would show it).
 
 | Part | How |
 |---|---|
-| Certificate | `CertManager`: own minimal ACME client (no npm dependency), Let's Encrypt HTTP-01 via `GET /.well-known/acme-challenge/:token` on port 80, EC P-256 key. Account key, key and chain in `/data/tls` (0600). Checked at start and every 12 h, renewed 30 days before expiry, 1 h retry after a failure; renewals swap in without a restart. `TLS_HOSTS` turns it on. |
-| Listener | `startDirectTls` on `TLS_PORT` (8443): PROXY protocol v1/v2 header first (`TLS_PROXY_PROTOCOL=off` only for local tests), then TLS 1.2+ into the same Fastify app over HTTP/1.1. Client IP = PROXY header address; client-written `Fly-Client-IP` / `X-Forwarded-*` are dropped. |
-| Plain port | 8080 keeps health checks and HTTP-01; with `TLS_HOSTS`, requests Fly forwards as plain `http` get 308 to https. |
+| Certificate | `CertManager` (`backend/src/tls/`): own minimal ACME client (no npm dependency), Let's Encrypt HTTP-01 via `GET /.well-known/acme-challenge/:token` on port 80, EC P-256 key. Account key, key and chain in `/data/tls` (0600). Checked at start and every 12 h, renewed 30 days before expiry, 1 h retry after a failure, hot swap. On only with `TLS_HOSTS`. |
+| Listener | `startDirectTls` on `TLS_PORT` (8443): PROXY protocol v1/v2 header first (`TLS_PROXY_PROTOCOL=off` only for local tests), then TLS 1.2+ with `TLS_GROUPS` (X25519MLKEM768 first) into the same Fastify app over HTTP/1.1. Client IP = PROXY header address; client-written `Fly-Client-IP` / `X-Forwarded-*` dropped. |
+| Plain port | With `TLS_HOSTS`, requests Fly forwards as plain `http` get 308 to https (healthz and challenges excepted). |
 
-Rollout, staging first, prod only with the owner's promote OK:
-1. Deploy with `TLS_HOSTS` (fly.*.toml): Fly still terminates 443; the app gets its certificate (log `tls: certificate for … valid until …`).
-2. Dedicated IPv4 per app (Fly passes raw TCP only on dedicated IPs; ~$2/month each, owner OK 2026-12-12): **Fly setup** with `dedicated_ipv4` (allocates it, releases the shared IPv4). Then replace `[http_service]` with two `[[services]]`: port 80 `handlers=['http']`, `force_https=false` → 8080 (with the `/healthz` check); port 443 `handlers=['proxy_proto']` → 8443, `concurrency type='connections'`, TCP check. Staging done in #1159 step 2; production follows after staging is verified. Verify with **PQ TLS check**.
-3. Back out: restore `[http_service]` and deploy; Fly's own certificate (`flyctl certs`) stays in place for that.
-
+Fallback switch-on (staging first; prod with the owner's OK; tried on staging 2026-12-12, PRs #1165 #1166):
+1. Add `TLS_HOSTS` (own host) + `TLS_PORT='8443'` to the app's toml, deploy: the app gets its certificate over port 80 while Fly still terminates 443 (log `tls: certificate for … valid until …`).
+2. **Fly setup** with `ipv4=dedicated` (~$2/month; checks `/data/tls/cert.pem`, allocates, releases the shared IPv4). Replace `[http_service]` with two `[[services]]`: 443 `handlers=['proxy_proto']` → 8443 (connections concurrency, TCP check); 80 `handlers=['http']`, `force_https=false` → 8080 (healthz check). Verify with **PQ TLS check**.
+3. Back: restore `[http_service]`, deploy, then **Fly setup** with `ipv4=shared`.

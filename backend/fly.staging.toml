@@ -16,11 +16,8 @@ primary_region = 'fra'
   # Passkeys (#257): app has webcredentials:workout-staging.monkeygrade.cloud in Associated Domains.
   WEBAUTHN_RP_ID = 'workout-staging.monkeygrade.cloud'
   # Legal + support pages /privacy /terms /support (#125).
-  # Post-quantum TLS in our own process (#1159, step 1): Let's Encrypt certificate for this host on the volume
-  # (/data/tls), issued over port 80 while Fly's edge still terminates 443. The direct TLS listener on TLS_PORT
-  # (hybrid X25519MLKEM768) only gets traffic after step 2 switches 443 to TCP passthrough (docs/infrastructure.md).
-  TLS_HOSTS = 'workout-staging.monkeygrade.cloud'
-  TLS_PORT = '8443'
+  # TLS stays at Fly's edge, which negotiates hybrid post-quantum X25519MLKEM768 since ~2026-12-07 (#1159).
+  # Fallback if that ever regresses: TLS_HOSTS + TLS_PORT and [[services]] passthrough (docs/infrastructure.md).
   LEGAL_OPERATOR = 'MonkeyWorkout by Figiel'
   LEGAL_ADDRESS = 'Schulstrasse 31, 8952 Schlieren, Switzerland'
   LEGAL_EMAIL = 'contact@monkeygrade.cloud'
@@ -43,54 +40,18 @@ primary_region = 'fra'
   auto_extend_size_increment = '1GB'
   auto_extend_size_limit = '5GB'
 
-# Post-quantum TLS (#1159, step 2): Fly passes 443 through as raw TCP with a PROXY header (needs the dedicated IPv4
-# from "Fly setup" → dedicated_ipv4); the server terminates TLS with X25519MLKEM768 on 8443. Port 80 stays plain HTTP
-# into 8080 for Let's Encrypt HTTP-01 and the https redirect, which the app does (force_https off on purpose).
-# Back out: restore the [http_service] block (git history) and deploy; Fly's own certificate is still there.
-[[services]]
-  internal_port = 8443
-  protocol = 'tcp'
-  auto_stop_machines = 'stop'
-  auto_start_machines = true
-  min_machines_running = 0
-
-  [[services.ports]]
-    port = 443
-    handlers = ['proxy_proto']
-
-  [services.concurrency]
-    type = 'connections'
-    soft_limit = 200
-    hard_limit = 250
-
-  [[services.tcp_checks]]
-    grace_period = '10s'
-    interval = '30s'
-    timeout = '5s'
-
-[[services]]
+[http_service]
   internal_port = 8080
-  protocol = 'tcp'
+  force_https = true
   auto_stop_machines = 'stop'
   auto_start_machines = true
   min_machines_running = 0
 
-  [[services.ports]]
-    port = 80
-    handlers = ['http']
-    force_https = false
-
-  [services.concurrency]
-    type = 'requests'
-    soft_limit = 200
-    hard_limit = 250
-
-  [[services.http_checks]]
+  [[http_service.checks]]
     grace_period = '10s'
     interval = '30s'
-    method = 'get'
+    method = 'GET'
     path = '/healthz'
-    protocol = 'http'
     timeout = '5s'
 
 [[vm]]
