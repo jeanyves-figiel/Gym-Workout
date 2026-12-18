@@ -30,6 +30,9 @@ primary_region = 'fra'
   # Fly secret SUBSCRIPTION_TEST_EMAILS (comma list, from the GitHub secret via "Fly setup"). Neither → nobody.
   # Staging AI cap (#924): TestFlight testers can't spend the paid model budget meant for production.
   AI_DAILY_LIMIT = '150'
+  # Cost guardrails (#1168): staging spends little; alerts go to LEGAL_EMAIL.
+  AI_DAILY_BUDGET_USD = '5'
+  AI_MONTHLY_BUDGET_USD = '50'
 
 # SQLite lives on this volume → exactly one machine.
 [mounts]

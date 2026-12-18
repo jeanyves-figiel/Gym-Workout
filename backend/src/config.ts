@@ -44,6 +44,12 @@ export interface Config {
   coachChat: { apiKey?: string; workspaceId?: string; dailyLimit: number; models: Record<AiTask, string> };
   /** AI_DAILY_LIMIT: paid model calls (coach chat + gym scan + food scan) across all members per UTC day. */
   aiDailyLimit: number;
+  /**
+   * Cost guardrails (#1168): AI_DAILY_BUDGET_USD / AI_MONTHLY_BUDGET_USD estimated US$ (Claude + Polly) per UTC day /
+   * month, 0 = no $ cap; at 100 % paid AI answers "busy". POLLY_DAILY_CHARS: Polly characters per UTC day. Alerts at
+   * 50/80/100 % go to COST_ALERT_EMAIL (else LEGAL_EMAIL / MODERATION_EMAIL).
+   */
+  costBudget: { dailyUsd: number; monthlyUsd: number; pollyDailyChars: number; alertTo?: string; label: string };
   /** MODERATION_DAILY_LIMIT: AI moderation checks across all members per UTC day, a pool apart from `aiDailyLimit` (#920). */
   moderationDailyLimit: number;
   /**
@@ -196,6 +202,13 @@ export const loadConfig = (env: NodeJS.ProcessEnv = process.env): Config => {
     },
     aiDailyLimit: Number(env.AI_DAILY_LIMIT ?? 500),
     moderationDailyLimit: Number(env.MODERATION_DAILY_LIMIT ?? 1000),
+    costBudget: {
+      dailyUsd: Number(env.AI_DAILY_BUDGET_USD ?? 25),
+      monthlyUsd: Number(env.AI_MONTHLY_BUDGET_USD ?? 300),
+      pollyDailyChars: Number(env.POLLY_DAILY_CHARS ?? 300_000),
+      alertTo: env.COST_ALERT_EMAIL || env.LEGAL_EMAIL || env.MODERATION_EMAIL || undefined,
+      label: env.FLY_APP_NAME || mode,
+    },
     subscriptions: {
       mode: subscriptionMode(env.SUBSCRIPTIONS),
       productIds: (env.SUBSCRIPTION_PRODUCT_IDS ?? 'monkeyworkout.pro.weekly,monkeyworkout.pro.monthly,monkeyworkout.pro.yearly,monkeyworkout.pro.lifetime')

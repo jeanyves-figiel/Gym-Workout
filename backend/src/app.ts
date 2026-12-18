@@ -35,7 +35,9 @@ import { type SetTalkModel, claudeSetTalk } from './coach/setTalk.ts';
 import { coachPlanRoutes } from './routes/coachPlan.ts';
 import { type PlanSetupModel, claudePlanSetup } from './coach/planSetup.ts';
 import { onAiCall } from './coach/models.ts';
+import { onSpendGate } from './quota.ts';
 import { aiCallRecorder } from './aiUsage.ts';
+import { costGuard } from './costGuard.ts';
 import { foodScanRoutes } from './routes/foodScan.ts';
 import { mealIdeasRoutes } from './routes/mealIdeas.ts';
 import { workoutImportRoutes } from './routes/workoutImport.ts';
@@ -161,7 +163,20 @@ export const buildApp = (deps: AppDeps): FastifyInstance => {
   const outbound: Fetch = deps.fetch ?? ((input, init) => globalThis.fetch(input, init));
   const warn = (msg: string) => app.log.warn(msg);
   // AI usage report (#877): every paid model call counted per day, feature and model.
-  onAiCall(aiCallRecorder(deps.db, now));
+  // Cost guardrails (#1168): US$ breaker for every paid call + email alerts at 50/80/100 % of the budgets.
+  const record = aiCallRecorder(deps.db, now);
+  const guard = costGuard(
+    deps.db,
+    { ...deps.config.costBudget, dailyCalls: deps.config.aiDailyLimit, env: deps.config.costBudget.label },
+    deps.mailer,
+    now,
+    warn,
+  );
+  onAiCall((c) => {
+    record(c);
+    guard.afterCall();
+  });
+  onSpendGate(guard.blocked);
   const auth = new AuthService({
     ...deps,
     now,
@@ -415,6 +430,7 @@ export const buildApp = (deps: AppDeps): FastifyInstance => {
         db: deps.db,
         now,
         aiDailyLimit: deps.config.aiDailyLimit,
+        pollyDailyChars: deps.config.costBudget.pollyDailyChars,
       }).forget;
     },
     { prefix: '/v1' },

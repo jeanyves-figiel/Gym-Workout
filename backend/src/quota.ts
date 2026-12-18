@@ -23,12 +23,35 @@ export const refundDaily = (db: DB, table: UsageTable, userId: string, day: stri
   db.prepare(`UPDATE ${table} SET count = count - 1 WHERE user_id = ? AND day = ? AND count > 0`).run(userId, day);
 };
 
+let spendGate: (() => boolean) | undefined;
+
+/** Cost guardrails (#1168): true while the day's or month's US$ AI budget is spent (costGuard.ts); unset in most tests. */
+export const onSpendGate = (fn: (() => boolean) | undefined) => {
+  spendGate = fn;
+};
+
+/** True while the US$ AI budget is spent: paid calls that don't use `reserveGlobal` (voice pack lines) check this. */
+export const aiBudgetSpent = (): boolean => !!spendGate?.();
+
+/**
+ * Takes `amount` of a daily `limit` kept in `ai_daily_usage` under `key` (Polly characters, #1168). False when it
+ * would go over; nothing is taken then.
+ */
+export const reserveAmount = (db: DB, key: string, amount: number, limit: number): boolean =>
+  limit > 0 &&
+  amount <= limit &&
+  !!db
+    .prepare('INSERT INTO ai_daily_usage (day, count) VALUES (?, ?) ON CONFLICT(day) DO UPDATE SET count = count + ? WHERE count + ? <= ? RETURNING count')
+    .get(key, amount, amount, amount, limit);
+
 /**
  * Global budget (`AI_DAILY_LIMIT`): one slot of the day's paid model calls across all members, so many accounts at
  * their own cap can't run up the bill. False when the day is spent.
  */
 export const reserveGlobal = (db: DB, day: string, limit: number): boolean =>
   limit > 0 &&
+  // US$ breaker (#1168) on the paid pool; AI moderation keys (`moderation:<day>`) keep their own pool for safety.
+  (day.includes(':') || !spendGate?.()) &&
   !!db
     .prepare('INSERT INTO ai_daily_usage (day, count) VALUES (?, 1) ON CONFLICT(day) DO UPDATE SET count = count + 1 WHERE count < ? RETURNING count')
     .get(day, limit);

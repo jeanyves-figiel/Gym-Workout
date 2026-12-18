@@ -24,6 +24,10 @@ Optional env:
 | `AI_MODEL_CHAT` / `AI_MODEL_SCAN` | `claude-opus-5-5` / `claude-sonnet-5-5` | model per task (#866): chat plans workouts and answers Coach; scan reads gym, pantry and plate photos against the app's lists. Stable prompt parts (Coach rules, catalogs) are prompt-cached. Every call is counted per day, feature and model (`ai_call_log`, no member ids): Actions → **AI usage** (`admin.ts ai-usage`) shows calls, failures, tokens, cache hit and estimated cost (#877) |
 | `AI_MODEL_MODERATE` | `claude-haiku-5-5` | AI moderation (#871): checks shared names, captions and profile photos before they go live; own pool `MODERATION_DAILY_LIMIT` (not `AI_DAILY_LIMIT`), 40 checks per member a day (then 429 `daily_limit`), clean texts remembered; fails open to the word filter when the pool is spent or the model is down (#920) |
 | `MODERATION_DAILY_LIMIT` | `1000` | AI moderation calls across all members per UTC day (#920) |
+| `AI_DAILY_BUDGET_USD` | `25` | estimated US$ of paid AI (Claude + Polly) per UTC day; at 100 % paid AI answers "busy" until 00:00 UTC; `0` = off (#1168, docs/cost-guardrails.md) |
+| `AI_MONTHLY_BUDGET_USD` | `300` | same per UTC month (#1168) |
+| `POLLY_DAILY_CHARS` | `300000` | Polly characters per UTC day (#1168) |
+| `COST_ALERT_EMAIL` | `LEGAL_EMAIL` | gets cost alerts at 50/80/100 % of the US$ budgets and 80/100 % of `AI_DAILY_LIMIT` (#1168) |
 | `SUBSCRIPTION_TEST_EMAILS` | – (dev/test: everyone; deployed: nobody) | staging only (#924): comma list of accounts allowed to use Pro test mode (`SUBSCRIPTION_TESTS=on`), on top of the **Staging testers** workflow's list in the database; others get 404 on `/v1/me/subscriptions/test*` and their fake purchases stop counting. Fly secret via the "Fly setup" workflow from the GitHub secret of the same name |
 | `HIBP_CHECK` | on (off when `NODE_ENV=test`) | `0` disables the breached-password check |
 | `PURGE_INTERVAL_MIN` | `60` | purge of expired codes / refresh tokens (also runs at startup; `0` = startup only) |
