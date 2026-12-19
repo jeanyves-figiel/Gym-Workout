@@ -568,9 +568,6 @@ private struct DemoScreen: View {
         case "equipment": EquipmentSheet(equipment: .constant(GymKind.budget.equipment))
         case "equipment-zones", "equipment-by-zone": EquipmentSheet(equipment: .constant(Gym.puls5.equipment), layout: .constant(Demo.layout))
         case "floor-plan": FloorPlanSheet(layout: .constant(Demo.layout), equipment: Gym.puls5.equipment)
-        case "floor-plan-walk": FloorPlanSheet(layout: .constant(Demo.walkLayout), equipment: Gym.puls5.equipment)
-        case "gym-walk-review":
-            GymWalkReview(layout: Demo.walkLayout, found: Demo.walkLayout.machines?.map(\.item) ?? []) {} onAgain: {} onCancel: {}
         case "gym-setup": GymSetupView(ref: Demo.holmes, actionTitle: "USE THIS GYM") { _ in }
         case "gym-swipe": GymSetupView(ref: nil, actionTitle: "USE THIS GYM", startStep: .swipe, startKind: .budget) { _ in }
         case "gym-result": GymSetupView(ref: nil, name: "Hotel Adlon", actionTitle: "USE FOR THIS TRIP", startStep: .result, startKind: .hotel) { _ in }

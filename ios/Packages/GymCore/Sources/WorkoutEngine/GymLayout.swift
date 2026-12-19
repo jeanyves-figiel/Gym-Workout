@@ -61,14 +61,11 @@ public struct GymLayout: Codable, Hashable, Sendable {
     public var door: Point?
     /// Room width (x) and depth (y) in metres from a LiDAR room scan (#406); nil = a typical gym floor.
     public var sizeM: Point?
-    /// Each machine where a walk & film scan saw it (#1171); nil = zones only.
-    public var machines: [Machine]?
 
-    public init(zones: [Zone], door: Point? = nil, sizeM: Point? = nil, machines: [Machine]? = nil) {
+    public init(zones: [Zone], door: Point? = nil, sizeM: Point? = nil) {
         self.zones = zones
         self.door = door
         self.sizeM = sizeM
-        self.machines = machines
     }
 
     /// Blocks closer than this on the plan count as next to each other.

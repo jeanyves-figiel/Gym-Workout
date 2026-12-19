@@ -126,7 +126,6 @@ struct GymMiniMap: View {
                             .offset(x: CGFloat(r.x) * size.width + 2, y: CGFloat(r.y) * size.height + 2)
                     }
                 }
-                if !small { GymMachineMarks(machines: layout.machines ?? [], size: size, mark: 7) }
                 path(size, small: small)
             }
         }
@@ -284,30 +283,5 @@ struct ZoneClearedBanner: View {
         .foregroundStyle(.white)
         .transition(.move(edge: .top).combined(with: .opacity))
         .accessibilityElement(children: .combine)
-    }
-}
-
-/// Machines a walk & film scan placed (#1171): small white squares with the item's icon; not hit-testable, so the
-/// zone blocks under them stay draggable.
-struct GymMachineMarks: View {
-    let machines: [GymLayout.Machine]
-    let size: CGSize
-    var mark: CGFloat = 16
-
-    var body: some View {
-        ForEach(machines) { m in
-            RoundedRectangle(cornerRadius: mark / 4, style: .continuous)
-                .fill(.white)
-                .overlay {
-                    if mark >= 14 {
-                        Image(systemName: m.item.symbol).font(.system(size: mark * 0.6, weight: .bold)).foregroundStyle(Theme.ink)
-                    }
-                }
-                .frame(width: mark, height: mark)
-                .shadow(color: .black.opacity(0.35), radius: 1.5, y: 1)
-                .position(x: CGFloat(m.at.x) * size.width, y: CGFloat(m.at.y) * size.height)
-        }
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
     }
 }
