@@ -23,7 +23,7 @@ extension GymLayout {
 }
 
 /// Sightings collected while walking; positions in metres on the floor plane (ARKit world x / z).
-public struct GymWalk: Hashable, Sendable {
+public struct WalkScan: Hashable, Sendable {
     public struct Spot: Hashable, Sendable {
         public var item: Equipment
         public var x: Double
@@ -73,7 +73,7 @@ public struct GymWalk: Hashable, Sendable {
 
     public init() {}
 
-    public static func == (a: GymWalk, b: GymWalk) -> Bool { a.spots == b.spots }
+    public static func == (a: WalkScan, b: WalkScan) -> Bool { a.spots == b.spots }
     public func hash(into h: inout Hasher) { h.combine(spots) }
 
     /// Machines found so far (portable kit like mats and bands has no spot).
@@ -133,7 +133,7 @@ public struct GymWalk: Hashable, Sendable {
         }
     }
 
-    static func dist(_ ax: Double, _ az: Double, _ bx: Double, _ bz: Double) -> Double {
+    public static func dist(_ ax: Double, _ az: Double, _ bx: Double, _ bz: Double) -> Double {
         ((ax - bx) * (ax - bx) + (az - bz) * (az - bz)).squareRoot()
     }
 

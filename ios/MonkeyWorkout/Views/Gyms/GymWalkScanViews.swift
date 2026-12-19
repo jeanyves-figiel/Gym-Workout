@@ -25,7 +25,7 @@ final class GymWalkRecorder {
         var heading: Double
     }
 
-    var walk = GymWalk()
+    var walk = WalkScan()
     /// Camera on the floor plane (metres) and heading, for the mini map arrow.
     var here: (x: Double, z: Double, heading: Double)?
     var started = Date()
@@ -54,7 +54,7 @@ final class GymWalkRecorder {
         walk.begin(x: x, z: z)
         guard !stopped, Date().timeIntervalSince(lastAt) > 1 else { return }
         if let l = last {
-            let moved = GymWalk.dist(l.x, l.z, x, z)
+            let moved = WalkScan.dist(l.x, l.z, x, z)
             var turned = abs(heading - l.heading).truncatingRemainder(dividingBy: 2 * .pi)
             if turned > .pi { turned = 2 * .pi - turned }
             guard moved >= Self.stepM || turned >= Self.turn else { return }
@@ -111,7 +111,7 @@ struct GymWalkScanView: View {
     @Environment(AppModel.self) private var model
     @State private var recorder: GymWalkRecorder?
     @State private var finish = false
-    @State private var room: GymWalk.Room?
+    @State private var room: WalkScan.Room?
     @State private var roomDone = false
     @State private var review: GymLayout?
 
@@ -240,7 +240,7 @@ struct GymWalkTile: View {
 
 /// Live mini map: machines found so far (category colours) and the phone as a lime arrow.
 struct GymWalkMiniMap: View {
-    let walk: GymWalk
+    let walk: WalkScan
     let here: (x: Double, z: Double, heading: Double)?
 
     var body: some View {
@@ -345,7 +345,7 @@ struct GymWalkReview: View {
 private struct GymWalkCamera: UIViewRepresentable {
     let recorder: GymWalkRecorder
     @Binding var finish: Bool
-    let onRoom: (GymWalk.Room?) -> Void
+    let onRoom: (WalkScan.Room?) -> Void
 
     func makeUIView(context: Context) -> UIView {
         let c = context.coordinator
@@ -398,14 +398,14 @@ private struct GymWalkCamera: UIViewRepresentable {
     @objc(MWGymWalkCoordinator)
     final class Coordinator: NSObject {
         let recorder: GymWalkRecorder
-        let onRoom: (GymWalk.Room?) -> Void
+        let onRoom: (WalkScan.Room?) -> Void
         var session: ARSession?
         var room: UIView?
         var timer: Timer?
         var stopped = false
         private let ci = CIContext()
 
-        init(recorder: GymWalkRecorder, onRoom: @escaping (GymWalk.Room?) -> Void) {
+        init(recorder: GymWalkRecorder, onRoom: @escaping (WalkScan.Room?) -> Void) {
             self.recorder = recorder
             self.onRoom = onRoom
         }
@@ -451,7 +451,7 @@ extension GymWalkCamera.Coordinator: RoomCaptureViewDelegate {
     }
 
     /// Walls' extent and the first door (or opening) in world metres, same frame as the walk.
-    static func bounds(_ room: CapturedRoom) -> GymWalk.Room? {
+    static func bounds(_ room: CapturedRoom) -> WalkScan.Room? {
         var xs: [Double] = [], zs: [Double] = []
         for w in room.walls {
             let c = w.transform.columns.3, d = w.transform.columns.0
@@ -463,7 +463,7 @@ extension GymWalkCamera.Coordinator: RoomCaptureViewDelegate {
         let door = (room.doors.first ?? room.openings.first).map { s in
             (x: Double(s.transform.columns.3.x), z: Double(s.transform.columns.3.z))
         }
-        return GymWalk.Room(minX: a, maxX: b, minZ: c, maxZ: d, door: door)
+        return WalkScan.Room(minX: a, maxX: b, minZ: c, maxZ: d, door: door)
     }
 }
 #endif

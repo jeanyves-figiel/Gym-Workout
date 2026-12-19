@@ -2,9 +2,9 @@ import Foundation
 import Testing
 @testable import WorkoutEngine
 
-@Suite struct GymWalkTests {
+@Suite struct WalkScanTests {
     @Test func sameMachineSeenTwiceMerges() {
-        var w = GymWalk()
+        var w = WalkScan()
         w.add([(.legPress, 1)], x: 0, z: 0, heading: 0)
         w.add([(.legPress, 1)], x: 0.5, z: 0.3, heading: 0)
         #expect(w.count == 1)
@@ -12,18 +12,18 @@ import Testing
     }
 
     @Test func farApartIsTwoMachines() {
-        var w = GymWalk()
+        var w = WalkScan()
         w.add([(.legPress, 1)], x: 0, z: 0, heading: 0)
         w.add([(.legPress, 1)], x: 6, z: 0, heading: 0)
         #expect(w.count == 2)
     }
 
     @Test func rowOfTreadmillsSpreadsAcross() {
-        var w = GymWalk()
+        var w = WalkScan()
         w.add([(.treadmill, 4)], x: 0, z: 0, heading: 0)
         #expect(w.count == 4)
         // Facing +x: the row runs along z, all at reach in front.
-        for s in w.spots { #expect(abs(s.x - GymWalk.reach) < 0.001) }
+        for s in w.spots { #expect(abs(s.x - WalkScan.reach) < 0.001) }
         #expect(Set(w.spots.map { ($0.z * 10).rounded() }).count == 4)
         // Same row filmed again: no new machines.
         w.add([(.treadmill, 4)], x: 0.2, z: 0, heading: 0)
@@ -31,13 +31,13 @@ import Testing
     }
 
     @Test func portableKitHasNoSpot() {
-        var w = GymWalk()
+        var w = WalkScan()
         w.add([(.mat, 3), (.bands, 1)], x: 0, z: 0, heading: 0)
         #expect(w.count == 0)
     }
 
     @Test func layoutZonesPerCategoryWithoutOverlap() {
-        var w = GymWalk()
+        var w = WalkScan()
         w.add([(.legPress, 1), (.chestPress, 1)], x: 0, z: 0, heading: 0)
         w.add([(.treadmill, 3)], x: 0, z: 8, heading: 0)
         w.add([(.rack, 1), (.bench, 2)], x: 8, z: 4, heading: .pi / 2)
@@ -59,9 +59,9 @@ import Testing
     }
 
     @Test func roomScanSetsSizeAndDoor() {
-        var w = GymWalk()
+        var w = WalkScan()
         w.add([(.rower, 1)], x: 2, z: 2, heading: 0)
-        let room = GymWalk.Room(minX: -5, maxX: 15, minZ: -5, maxZ: 7, door: (x: 5, z: 7))
+        let room = WalkScan.Room(minX: -5, maxX: 15, minZ: -5, maxZ: 7, door: (x: 5, z: 7))
         let l = w.layout(room: room)
         #expect(l.sizeM == GymLayout.Point(x: 20, y: 12))
         #expect(l.door?.y == 1)
@@ -71,7 +71,7 @@ import Testing
     }
 
     @Test func unseenKitKeepsAZone() {
-        var w = GymWalk()
+        var w = WalkScan()
         w.add([(.legPress, 1)], x: 0, z: 0, heading: 0)
         let l = w.layout(base: .starter)
         #expect(l.zone(of: .kettlebells) != nil)
@@ -80,7 +80,7 @@ import Testing
     }
 
     @Test func layoutRoundTripsWithMachines() throws {
-        var w = GymWalk()
+        var w = WalkScan()
         w.add([(.cable, 1)], x: 0, z: 0, heading: 0)
         let l = w.layout()
         let back = try JSONDecoder().decode(GymLayout.self, from: JSONEncoder().encode(l))
