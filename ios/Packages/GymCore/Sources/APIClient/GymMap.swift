@@ -63,6 +63,17 @@ public struct GymScanItem: Codable, Sendable {
     }
 }
 
+/// Walk & film batch answer (#1171): per frame, the equipment seen and how many.
+public struct GymWalkResult: Codable, Sendable {
+    public struct Item: Codable, Sendable, Equatable {
+        public var id: String
+        public var count: Int
+    }
+
+    public var frames: [[Item]]
+    public var remainingToday: Int
+}
+
 public struct GymScanResult: Codable, Sendable {
     /// Equipment ids seen on the photo.
     public var items: [String]
@@ -104,6 +115,13 @@ extension APIClient {
         struct Body: Encodable { var photo: String; var catalog: [GymScanItem] }
         try await requireAI(.scans)
         return try await scanRequest("/v1/me/gym-scan", Body(photo: jpeg.base64EncodedString(), catalog: catalog), as: GymScanResult.self)
+    }
+
+    /// Walk & film (#1171): up to 6 frames (JPEG ≤ 400 KB each) in one scan.
+    public func gymWalk(frames: [Data], catalog: [GymScanItem]) async throws -> GymWalkResult {
+        struct Body: Encodable { var frames: [String]; var catalog: [GymScanItem] }
+        try await requireAI(.scans)
+        return try await scanRequest("/v1/me/gym-walk", Body(frames: frames.map { $0.base64EncodedString() }, catalog: catalog), as: GymWalkResult.self)
     }
 }
 

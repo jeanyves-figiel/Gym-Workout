@@ -14,7 +14,7 @@ All routes are under `/v1` except `/healthz`, legal pages, `/share/:id` and `/.w
 
 ## Requests
 
-- JSON bodies (`content-type: application/json`), max **1 MB** (higher limits on photo routes: scans 2.2 MB, problem reports 2.4 MB). Raw `image/jpeg` for avatar and machine-note photo uploads.
+- JSON bodies (`content-type: application/json`), max **1 MB** (higher limits on photo routes: scans 2.2 MB, walk & film batch 3.4 MB, problem reports 2.4 MB). Raw `image/jpeg` for avatar and machine-note photo uploads.
 - Every body, query and path parameter is validated with zod; an invalid value is rejected with 400 `invalid_request` and the first issue. Unknown fields are ignored (dropped before the route sees them), so an older server accepts a newer app's extra fields.
 - Sync ids (path and body) are UUIDs in any letter case; the server stores and returns them in lower case.
 - `X-Device-Name` (optional) names the device in the session list.
