@@ -127,7 +127,8 @@ jobs:
   ui-tests:
     name: UI tests (demo mode)
     runs-on: xcode-27
-    timeout-minutes: 60
+    # 90: twice past 60 on 2026-12-19 (#1171, no UI change in the simulator; last run 48 min on 2026-11-29).
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v7
       - name: Select newest Xcode

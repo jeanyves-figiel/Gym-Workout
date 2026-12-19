@@ -156,8 +156,9 @@ struct GymWalkScanView: View {
             VStack(spacing: 10) {
                 HStack {
                     TimelineView(.periodic(from: .now, by: 1)) { t in
-                        let s = Int(t.date.timeIntervalSince(r.started))
-                        Label(String(format: "REC %02d:%02d", s / 60, s % 60), systemImage: "record.circle.fill")
+                        let s: Int = Int(t.date.timeIntervalSince(r.started))
+                        let clock: String = String(format: "REC %02d:%02d", s / 60, s % 60)
+                        Label(clock, systemImage: "record.circle.fill")
                             .font(Theme.label(14)).monospacedDigit()
                             .padding(.horizontal, 12).padding(.vertical, 7)
                             .background(RoundedRectangle(cornerRadius: 10).fill(Color(hex: 0xFF2D55)))
@@ -218,7 +219,11 @@ struct GymWalkTile: View {
     let count: Int
 
     var body: some View {
-        let z = GymLayout.starter.zone(id: zone.rawValue)
+        let z: GymLayout.Zone? = GymLayout.starter.zone(id: zone.rawValue)
+        let names: [String] = items.prefix(3).map(\.label)
+        let more: String = items.count > 3 ? "…" : ""
+        let line: String = names.joined(separator: ", ") + more
+        let fill: LinearGradient = z?.gradient ?? GymLayout.Zone.starterGradient
         HStack(spacing: 12) {
             Image(systemName: items.first?.symbol ?? "dumbbell.fill")
                 .font(.system(size: 20, weight: .bold))
@@ -226,7 +231,7 @@ struct GymWalkTile: View {
                 .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(.white.opacity(0.22)))
             VStack(alignment: .leading, spacing: 2) {
                 Text(z?.name ?? zone.label).font(.system(size: 16, weight: .heavy, design: .rounded))
-                Text(items.prefix(3).map(\.label).joined(separator: ", ") + (items.count > 3 ? "…" : ""))
+                Text(line)
                     .font(.caption.weight(.semibold)).opacity(0.88).lineLimit(1)
             }
             Spacer(minLength: 0)
@@ -234,7 +239,7 @@ struct GymWalkTile: View {
         }
         .foregroundStyle(.white)
         .padding(12)
-        .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(z?.gradient ?? GymLayout.Zone.starterGradient))
+        .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(fill))
     }
 }
 
@@ -249,21 +254,25 @@ struct GymWalkMiniMap: View {
             var xs = walk.spots.map(\.x), zs = walk.spots.map(\.z)
             if let here { xs.append(here.x); zs.append(here.z) }
             guard let a = xs.min(), let b = xs.max(), let c = zs.min(), let d = zs.max() else { return }
-            let span = max(b - a, d - c, 4) + 2
-            let s = min(size.width, size.height) / span
-            let ox = size.width / 2 - CGFloat((a + b) / 2) * s, oy = size.height / 2 - CGFloat((c + d) / 2) * s
-            let pt = { (x: Double, z: Double) in CGPoint(x: ox + CGFloat(x) * s, y: oy + CGFloat(z) * s) }
+            let span: Double = max(b - a, d - c, 4) + 2
+            let s: CGFloat = min(size.width, size.height) / CGFloat(span)
+            let midX = CGFloat((a + b) / 2), midZ = CGFloat((c + d) / 2)
+            let ox: CGFloat = size.width / 2 - midX * s
+            let oy: CGFloat = size.height / 2 - midZ * s
+            let pt = { (x: Double, z: Double) -> CGPoint in CGPoint(x: ox + CGFloat(x) * s, y: oy + CGFloat(z) * s) }
             for spot in walk.spots {
                 let p = pt(spot.x, spot.z)
-                let colors = GymLayout.starter.zone(id: spot.item.zone.rawValue)?.colors ?? [.white]
-                ctx.fill(Path(roundedRect: CGRect(x: p.x - 5, y: p.y - 5, width: 10, height: 10), cornerRadius: 2), with: .color(colors[0]))
+                let colors: [Color] = GymLayout.starter.zone(id: spot.item.zone.rawValue)?.colors ?? [.white]
+                let box = CGRect(x: p.x - 5, y: p.y - 5, width: 10, height: 10)
+                ctx.fill(Path(roundedRect: box, cornerRadius: 2), with: .color(colors[0]))
             }
             if let here {
                 let p = pt(here.x, here.z)
                 var tri = Path()
                 tri.move(to: CGPoint(x: 9, y: 0)); tri.addLine(to: CGPoint(x: -6, y: -6)); tri.addLine(to: CGPoint(x: -6, y: 6)); tri.closeSubpath()
-                ctx.fill(tri.applying(CGAffineTransform(rotationAngle: CGFloat(here.heading)).concatenating(CGAffineTransform(translationX: p.x, y: p.y))),
-                         with: .color(Theme.lime))
+                let turn = CGAffineTransform(rotationAngle: CGFloat(here.heading))
+                let move = CGAffineTransform(translationX: p.x, y: p.y)
+                ctx.fill(tri.applying(turn.concatenating(move)), with: .color(Theme.lime))
             }
         }
         .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(.white, lineWidth: 2))
