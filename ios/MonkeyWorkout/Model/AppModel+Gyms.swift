@@ -147,6 +147,17 @@ extension AppModel {
         return try await api.gymScan(jpeg: jpeg, catalog: catalog).items.compactMap(Equipment.init(rawValue:))
     }
 
+    /// Walk & film batch (#1171): per frame the equipment seen and how many.
+    func scanGymWalk(frames: [Data]) async throws -> [[(item: Equipment, count: Int)]] {
+        #if DEBUG
+        if demo { return frames.map { _ in [(.legPress, 1), (.treadmill, 2)] } }
+        #endif
+        let catalog = Equipment.allCases.map { GymScanItem(id: $0.rawValue, label: $0.label) }
+        return try await api.gymWalk(frames: frames, catalog: catalog).frames.map { f in
+            f.compactMap { i in Equipment(rawValue: i.id).map { ($0, i.count) } }
+        }
+    }
+
     /// Zone of the home gym an exercise is done in (#274); nil without zones, or anywhere (bodyweight, mat…).
     /// Route of a session through the home gym (#406); nil without zones or with fewer than one stop.
     func gymRoute(_ session: Session) -> GymRoute? {
