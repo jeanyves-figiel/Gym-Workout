@@ -94,7 +94,7 @@ targets:
           - UIInterfaceOrientationLandscapeLeft
           - UIInterfaceOrientationLandscapeRight
         NSFaceIDUsageDescription: Unlock MonkeyWorkout with Face ID.
-        NSCameraUsageDescription: Take photos of machines for your own exercises, scan your gym for its map (one photo, or walk and film it), scan your food, fridge or receipts for Fuel, check your exercise form and film your workout. Form check and filming stay on this iPhone (the review clip is deleted when you move on); gym, fridge and receipt scans send that one photo (walk & film: a few still frames) to Coach's AI (Anthropic), which doesn't keep it.
+        NSCameraUsageDescription: Take photos of machines for your own exercises, scan your gym for its map (one photo, or walk and film it), scan your food, fridge or receipts for Fuel, check your exercise form and film your workout. Form check and filming stay on this iPhone (the review clip is deleted when you move on); gym, fridge and receipt scans send that one photo (walk & film sends a few still frames) to Coach's AI (Anthropic), which doesn't keep it.
         NSMicrophoneUsageDescription: Talk to Coach in the app and during workouts (say done, a weight, or ask a question).
         NSSpeechRecognitionUsageDescription: Turns what you say to Coach into text, on your iPhone when it can. Only the words are sent to Coach.
         NSHealthShareUsageDescription: Reads weight, height, body fat, lean body mass, waist circumference, age, sex, resting heart rate, HRV, VO2max, sleep, steps, floors climbed, heart rate during sessions and climbing workouts to estimate calories and starting weights, show readiness, count daily walking and stairs toward your level, and track progress, and to compute your Mind score.
