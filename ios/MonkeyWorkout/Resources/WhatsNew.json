@@ -1,11 +1,11 @@
 {
-  "id": "2026-11-29.1",
+  "id": "2026-12-20.1",
   "items": [
     {
-      "symbol": "cloud.snow.fill",
-      "tint": "stretch",
-      "title": "Weather on your ski days",
-      "body": "Each ski day now shows the weather and fresh snow, from Apple Weather."
+      "symbol": "map.fill",
+      "tint": "strength",
+      "title": "Walk & film your gym",
+      "body": "Machines land on your map by themselves, sorted into zones. LiDAR iPhones also measure the room."
     }
   ]
 }
