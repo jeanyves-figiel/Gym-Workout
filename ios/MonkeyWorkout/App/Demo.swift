@@ -359,6 +359,16 @@ enum Demo {
 
     /// What other members found at Holmes Place (#162).
     /// Gym zones (#274): the usual layout with a floor plan, kettlebells moved to the stretch corner.
+    /// Walk & film result (#1171): a short walk past machines, a rack corner and the cardio row.
+    static let walkLayout: GymLayout = {
+        var w = WalkScan()
+        w.add([(.legPress, 1), (.chestPress, 1), (.legCurl, 1)], x: 0, z: 0, heading: -.pi / 2)
+        w.add([(.cable, 1), (.latPulldown, 1)], x: 3, z: -1, heading: -.pi / 2)
+        w.add([(.rack, 2), (.bench, 3), (.dumbbells, 1)], x: 6, z: 2, heading: 0)
+        w.add([(.treadmill, 4), (.bike, 2)], x: 2, z: 5, heading: .pi / 2)
+        return w.layout(room: WalkScan.Room(minX: -3, maxX: 11, minZ: -5, maxZ: 9, door: (x: 4, z: 9)))
+    }()
+
     static let layout: GymLayout = {
         var l = GymLayout.starter
         l.zones[0].name = "Rack corner"

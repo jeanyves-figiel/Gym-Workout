@@ -49,6 +49,7 @@ struct ZoneBar: View {
     @State private var editing: GymLayout.Zone?
     @State private var plan = false
     @State private var scanning = false
+    @State private var walking = false
     @State private var gate: ProGate?
 
     var body: some View {
@@ -63,6 +64,14 @@ struct ZoneBar: View {
                 onScanned?(found.filter { !equipment.contains($0) })
             }
             .remotePaused(.gymScan)
+        }
+        .fullScreenCover(isPresented: $walking) {
+            GymWalkScanView(base: layout) { new, found in
+                painting = nil
+                layout = new
+                onScanned?(found.filter { !equipment.contains($0) })
+                walking = false
+            } onCancel: { walking = false }
         }
     }
 
@@ -143,6 +152,17 @@ struct ZoneBar: View {
                     }
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("zones.scan")
+                    if GymWalkScanView.supported {
+                        Button { ProStore.shared.run(.gymScan, $gate) { walking = true } } label: {
+                            Label("Walk & film", systemImage: "video.fill")
+                                .font(Theme.label(12))
+                                .padding(.horizontal, 10).padding(.vertical, 7)
+                                .background(Capsule().fill(Theme.lime))
+                                .foregroundStyle(Theme.ink)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("zones.walk")
+                    }
                     Spacer()
                     Menu {
                         Button("Back to the usual layout", systemImage: "arrow.counterclockwise") { painting = nil; layout = .starter }
@@ -165,7 +185,9 @@ struct ZoneBar: View {
                     layout?.remove(z.id)
                 }
             }
-            .sheet(isPresented: $plan) { FloorPlanSheet(layout: Binding(get: { layout ?? current }, set: { layout = $0 }), equipment: equipment) }
+            .sheet(isPresented: $plan) {
+                FloorPlanSheet(layout: Binding(get: { layout ?? current }, set: { layout = $0 }), equipment: equipment, onScanned: onScanned)
+            }
         } else {
             Button { layout = .starter } label: {
                 HStack(spacing: 12) {
@@ -324,11 +346,15 @@ private struct ZoneEditSheet: View {
 struct FloorPlanSheet: View {
     @Binding var layout: GymLayout
     let equipment: [Equipment]
+    /// Walk & film (#1171) saw items the gym list doesn't have yet: the caller ticks them.
+    var onScanned: (([Equipment]) -> Void)? = nil
     @Environment(\.dismiss) private var dismiss
     @State private var selected: String?
     @State private var tilted = false
     @State private var dropTarget: String?
     @State private var roomScan = false
+    @State private var walking = false
+    @State private var gate: ProGate?
 
     private static let grid = 0.05
 
@@ -356,6 +382,7 @@ struct FloorPlanSheet: View {
                             ForEach(layout.zones) { z in
                                 if let r = z.rect { block(z, r, size) }
                             }
+                            GymMachineMarks(machines: layout.machines ?? [], size: size)
                             doorHandle(size)
                         }
                         .coordinateSpace(name: "plan")
@@ -386,6 +413,7 @@ struct FloorPlanSheet: View {
                             }
                         }
                     }
+                    if GymWalkScanView.supported { walkOffer }
                     let unplaced = layout.zones.filter { $0.rect == nil }
                     if !unplaced.isEmpty {
                         Text("Tap to put on the plan").eyebrow()
@@ -434,6 +462,15 @@ struct FloorPlanSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
             .onAppear { if !layout.hasPlan { autoPlace() } }
+            .proPaywall($gate)
+            .fullScreenCover(isPresented: $walking) {
+                GymWalkScanView(base: layout) { new, found in
+                    layout = new
+                    selected = nil
+                    onScanned?(found.filter { !equipment.contains($0) })
+                    walking = false
+                } onCancel: { walking = false }
+            }
             #if canImport(RoomPlan) && !targetEnvironment(simulator)
             .fullScreenCover(isPresented: $roomScan) {
                 RoomScanView { result in
@@ -447,6 +484,32 @@ struct FloorPlanSheet: View {
             #endif
         }
         .preferredColorScheme(.dark)
+    }
+
+    /// Walk & film (#1171): film the gym once, machines and zones land on the plan.
+    private var walkOffer: some View {
+        Button { ProStore.shared.run(.gymScan, $gate) { walking = true } } label: {
+            HStack(spacing: 12) {
+                Image(systemName: "video.fill")
+                    .font(.system(size: 18, weight: .bold))
+                    .frame(width: 42, height: 42)
+                    .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(.white.opacity(0.22)))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(layout.machines == nil ? "Walk & film your gym" : "Film it again")
+                        .font(.system(size: 16, weight: .heavy, design: .rounded))
+                    Text(RoomScan.supported ? "Machines, zones, walls and entrance in one walk" : "Machines and zones placed as you walk")
+                        .font(.caption.weight(.semibold)).opacity(0.88)
+                }
+                Spacer(minLength: 0)
+                if let n = layout.machines?.count { Text("\(n)").font(Theme.display(28)).monospacedDigit() }
+            }
+            .foregroundStyle(.white)
+            .padding(14)
+            .background(RoundedRectangle(cornerRadius: 20, style: .continuous)
+                .fill(LinearGradient(colors: [Color(hex: 0xFF5F6D), Color(hex: 0xFFC371)], startPoint: .topLeading, endPoint: .bottomTrailing)))
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("plan.walk")
     }
 
     /// One piece of equipment in the selected zone: drag it onto another block, or move it from the menu.

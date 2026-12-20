@@ -108,6 +108,8 @@ export const layoutSchema = z.object({
     .max(12),
   door: z.object({ x: unit, y: unit }).nullish(),
   sizeM: z.object({ x: z.number().min(1).max(500), y: z.number().min(1).max(500) }).nullish(),
+  /** Each machine where a walk & film scan saw it (#1171). */
+  machines: z.array(z.object({ id: z.string().min(1).max(64), item, at: z.object({ x: unit, y: unit }) })).max(300).nullish(),
 });
 type Layout = z.infer<typeof layoutSchema>;
 

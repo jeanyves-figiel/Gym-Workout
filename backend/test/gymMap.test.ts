@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { buildApp } from '../src/app.ts';
-import { cleanScan } from '../src/coach/gymScan.ts';
+import { cleanScan, cleanWalk } from '../src/coach/gymScan.ts';
 import { loadConfig } from '../src/config.ts';
 import { type DB, openDb } from '../src/db.ts';
 import { ConsoleMailer } from '../src/mailer.ts';
@@ -29,6 +29,7 @@ beforeEach(() => {
     },
     now: () => clock,
     gymScan: async (_jpeg, catalog) => cleanScan(['rack', 'unicorn', 'bench', 'rack'], catalog).concat(scanned),
+    gymWalk: async (jpegs, catalog) => cleanWalk(jpegs.map((_, i) => ({ items: i ? [{ id: 'bench', count: 3 }] : [{ id: 'rack', count: 1 }, { id: 'unicorn', count: 2 }] })), jpegs.length, catalog),
   });
 });
 afterEach(() => app.close());
@@ -126,6 +127,39 @@ describe('Gym Map (#406)', () => {
     expect(res.json()).toMatchObject({ items: ['bench', 'rack'], remainingToday: 29 });
     const png = Buffer.alloc(200, 1).toString('base64');
     expect((await send('POST', '/v1/me/gym-scan', { photo: png, catalog }, a)).statusCode).toBe(400);
+  });
+
+  it('walk & film reads a batch of frames into per-frame ids and counts (#1171)', async () => {
+    const a = await signUp('a@example.com');
+    const jpeg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff]), Buffer.alloc(200, 1)]).toString('base64');
+    const catalog = [
+      { id: 'bench', label: 'Bench' },
+      { id: 'rack', label: 'Squat rack' },
+    ];
+    const res = await send('POST', '/v1/me/gym-walk', { frames: [jpeg, jpeg, jpeg], catalog }, a);
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toEqual({
+      frames: [[{ id: 'rack', count: 1 }], [{ id: 'bench', count: 3 }], [{ id: 'bench', count: 3 }]],
+      remainingToday: 29,
+    });
+    const png = Buffer.alloc(200, 1).toString('base64');
+    expect((await send('POST', '/v1/me/gym-walk', { frames: [jpeg, png], catalog }, a)).statusCode).toBe(400);
+    expect((await send('POST', '/v1/me/gym-walk', { frames: Array(7).fill(jpeg), catalog }, a)).statusCode).toBe(400);
+  });
+
+  it('cleanWalk keeps known ids, adds repeats, caps counts and pads missing frames (#1171)', () => {
+    const catalog = [{ id: 'treadmill', label: 'Treadmill' }];
+    expect(
+      cleanWalk([{ items: [{ id: 'treadmill', count: 9 }, { id: 'treadmill', count: 9 }, { id: 'x', count: 1 }] }], 2, catalog),
+    ).toEqual([[{ id: 'treadmill', count: 12 }], []]);
+  });
+
+  it('stores machines placed by a walk on a shared plan (#1171)', async () => {
+    const a = await signUp('a@example.com');
+    const layout = { ...plan('Machines'), machines: [{ id: 'm1', item: 'leg-press', at: { x: 0.7, y: 0.2 } }] };
+    expect((await send('PUT', '/v1/gyms/maps', { gym, layout }, a)).statusCode).toBeLessThan(300);
+    const bad = { ...layout, machines: [{ id: 'm1', item: 'leg-press', at: { x: 2, y: 0.2 } }] };
+    expect((await send('PUT', '/v1/gyms/maps', { gym, layout: bad }, a)).statusCode).toBe(400);
   });
 
   it('parallel scans cannot pass the daily cap (#432)', async () => {

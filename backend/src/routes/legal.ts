@@ -121,7 +121,7 @@ const privacy = (l: Legal) => `
 <li><b>Plan setup by talking to Coach</b>: the sentence you typed or said and the plan form's answers.</li>
 <li><b>What can I eat?</b>: the foods in What I have, the meal, protein and carbs left today, diet and foods to avoid.</li>
 <li><b>Save from a video</b>: the post's link and caption (or its public caption from TikTok / YouTube), your own words and up to 4 screenshots. The video is never fetched; screenshots are not kept.</li>
-<li><b>Gym scan, fridge, receipt and meal scans</b> (Magic Snap, plate): the photo, once; never stored on our server.</li>
+<li><b>Gym scan, fridge, receipt and meal scans</b> (Magic Snap, plate): the photo, once; never stored on our server. <b>Walk &amp; film</b> sends a few still frames of the gym the same way; the video itself stays on your iPhone and isn't saved.</li>
 <li><b>Community checks</b>: before a nickname, about text, caption, shared plan or workout name or profile photo goes public, it is checked against the community guidelines; refused content is not posted.</li>
 </ul>
 

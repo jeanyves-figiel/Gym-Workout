@@ -525,6 +525,10 @@
   },
   {
     "method": "POST",
+    "path": "/v1/me/gym-walk"
+  },
+  {
+    "method": "POST",
     "path": "/v1/me/logout-all"
   },
   {

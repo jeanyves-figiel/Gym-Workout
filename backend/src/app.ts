@@ -28,7 +28,7 @@ import { coachReviewRoutes } from './routes/coachReview.ts';
 import { type MealIdeasModel, claudeMealIdeas } from './coach/mealIdeas.ts';
 import { coachSetRoutes } from './routes/coachSet.ts';
 import { type FoodScanModel, type PlateScanModel, type SnapScanModel, claudeFoodScan, claudePlateScan, claudeSnapScan } from './coach/foodScan.ts';
-import { type GymScanModel, claudeGymScan } from './coach/gymScan.ts';
+import { type GymScanModel, type GymWalkModel, claudeGymScan, claudeGymWalk } from './coach/gymScan.ts';
 import { type WorkoutImportModel, claudeWorkoutImport } from './coach/workoutImport.ts';
 import { type ReviewModel, claudeWeekReview } from './coach/review.ts';
 import { type SetTalkModel, claudeSetTalk } from './coach/setTalk.ts';
@@ -107,6 +107,7 @@ export interface AppDeps {
   planSetup?: PlanSetupModel;
   /** Gym scan photo model (#406); defaults to Claude when ANTHROPIC_API_KEY is set. Injectable for tests. */
   gymScan?: GymScanModel;
+  gymWalk?: GymWalkModel;
   /** Food scan photo model (#496); defaults to Claude when ANTHROPIC_API_KEY is set. Injectable for tests. */
   foodScan?: FoodScanModel;
   plateScan?: PlateScanModel;
@@ -415,7 +416,8 @@ export const buildApp = (deps: AppDeps): FastifyInstance => {
       const planSetup = deps.planSetup ?? (deps.config.coachChat.apiKey ? claudePlanSetup(deps.config.coachChat.apiKey, deps.config.coachChat.workspaceId, deps.config.coachChat.models.chat) : undefined);
       coachPlanRoutes(r, deps.db, now, planSetup, deps.config.aiDailyLimit);
       const gymScan = deps.gymScan ?? (deps.config.coachChat.apiKey ? claudeGymScan(deps.config.coachChat.apiKey, deps.config.coachChat.workspaceId, deps.config.coachChat.models.scan) : undefined);
-      gymScanRoutes(r, deps.db, now, gymScan, 30, (id) => subscriptions.entitlement(id).access, deps.config.aiDailyLimit);
+      const gymWalk = deps.gymWalk ?? (deps.config.coachChat.apiKey ? claudeGymWalk(deps.config.coachChat.apiKey, deps.config.coachChat.workspaceId, deps.config.coachChat.models.scan) : undefined);
+      gymScanRoutes(r, deps.db, now, gymScan, 30, (id) => subscriptions.entitlement(id).access, deps.config.aiDailyLimit, gymWalk);
       const foodScan = deps.foodScan ?? (deps.config.coachChat.apiKey ? claudeFoodScan(deps.config.coachChat.apiKey, deps.config.coachChat.workspaceId, deps.config.coachChat.models.scan) : undefined);
       const plateScan = deps.plateScan ?? (deps.config.coachChat.apiKey ? claudePlateScan(deps.config.coachChat.apiKey, deps.config.coachChat.workspaceId, deps.config.coachChat.models.scan) : undefined);
       const snapScan = deps.snapScan ?? (deps.config.coachChat.apiKey ? claudeSnapScan(deps.config.coachChat.apiKey, deps.config.coachChat.workspaceId, deps.config.coachChat.models.scan) : undefined);
