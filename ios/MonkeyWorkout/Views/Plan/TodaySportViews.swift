@@ -79,8 +79,8 @@ struct TodaySportHero: View {
         if entry.sport.downhill, let track {
             let runs = track.runs()
             return [("RUNS", "\(runs.count)"),
-                    ("VERTICAL", Self.metres(runs.reduce(0) { $0 + $1.drop })),
-                    ("TOP", "\(Int((runs.map(\.topKmh).max() ?? track.topKmh ?? 0).rounded()))")]
+                    ("VERTICAL", Self.metres(track.vertical().down)),
+                    ("TOP", "\(Int((runs.map(\.topKmh).max() ?? 0).rounded()))")]
         }
         var out: [(String, String)] = []
         if let d = entry.distanceKm, d >= 0.1 { out.append(("KM", String(format: "%.1f", d))) }

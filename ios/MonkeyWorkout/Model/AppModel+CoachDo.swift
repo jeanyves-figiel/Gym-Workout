@@ -10,7 +10,7 @@ struct CoachTask: Identifiable, Equatable {
     enum Kind: Equatable {
         case water(Int)
         /// Drinks the member had (#1039), logged on the phone only.
-        case drinks(DrinkKind, Int)
+        case drinks(DrinkKind, Int, lastNight: Bool)
         case food([FoodServing], names: String, slot: String)
         case mood(Int)
         /// Today's dose of a supplement in the stack, ticked as in Fuel.
@@ -30,14 +30,14 @@ struct CoachTask: Identifiable, Equatable {
 
     /// What Undo puts back.
     enum Undo: Equatable {
-        case fuel(day: Date, log: FuelDayLog)
+        case fuel(day: Date, before: FuelDayLog, after: FuelDayLog)
         case drink(UUID)
         case mood(MindCheckIn)
-        case moves([SessionMove]?)
+        case moves(before: [SessionMove], after: [SessionMove])
         case skip(String)
         case swap(String, [Block]?)
         case record(UUID)
-        case notify(NotificationPrefs)
+        case reminder(minutes: Int, on: Bool)
         case voice(AskCoachPref.Speak)
     }
 
@@ -78,7 +78,7 @@ struct CoachTask: Identifiable, Equatable {
     var title: String {
         switch kind {
         case let .water(n): n == 1 ? "1 glass of water" : "\(n) glasses of water"
-        case let .drinks(k, n): n == 1 ? "1 \(k.label.lowercased())" : "\(n) × \(k.label.lowercased())"
+        case let .drinks(k, n, last): (n == 1 ? "1 \(k.label.lowercased())" : "\(n) × \(k.label.lowercased())") + (last ? " last night" : "")
         case let .food(_, names, _): names
         case let .supplement(_, name, _): name
         case let .mood(m): "Feeling \(Self.moodWords[max(0, min(4, m - 1))])"
@@ -95,7 +95,7 @@ struct CoachTask: Identifiable, Equatable {
     var value: String {
         switch kind {
         case let .water(n): "+\(n)"
-        case let .drinks(k, n): "\(k.emoji) \(n)"
+        case let .drinks(k, n, _): "\(k.emoji) \(n)"
         case let .food(items, _, _): "\(items.count)"
         case let .supplement(_, _, emoji): emoji
         case let .mood(m): Feel(rawValue: m)?.emoji ?? ""
@@ -162,7 +162,7 @@ extension AppModel {
         case "food": "Couldn't find \"\(d.foods ?? "that")\" in foods. Add it in Fuel."
         case "supplement": "No \(d.foods ?? "supplement") left to take today in your stack. Add it in Fuel."
         case "mood": "Couldn't log your mood."
-        case "move": "Couldn't move today's workout to that day."
+        case "move": "Couldn't move today's workout: that day isn't free or isn't left in this week."
         case "skip": "There's no workout left to skip today."
         case "done": "There's no missed workout on that day to log."
         case "reminder": "Couldn't set that reminder time."
@@ -179,7 +179,7 @@ extension AppModel {
             return .water(n)
         case "drinks":
             guard let n = d.glasses, (1...20).contains(n) else { return nil }
-            return .drinks(DrinkKind.from(d.foods), n)
+            return .drinks(DrinkKind.from(d.foods), n, lastNight: d.lastNight == true)
         case "food":
             guard let text = d.foods?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { return nil }
             let own = FuelStore.shared.saved.foods
@@ -235,29 +235,30 @@ extension AppModel {
         case let .water(n):
             let day = Date(), before = FuelStore.shared.log(day)
             FuelStore.shared.addGlasses(n, on: day)
-            t.undo = .fuel(day: day, log: before)
-        case let .drinks(k, n):
-            t.undo = .drink(DrinkStore.shared.add(k, count: n).id)
+            t.undo = .fuel(day: day, before: before, after: FuelStore.shared.log(day))
+        case let .drinks(k, n, last):
+            let at = last ? Drinks.lastNightDate(now: Date(), calendar: planCalendar) : Date()
+            t.undo = .drink(DrinkStore.shared.add(k, count: n, at: at).id)
         case let .food(items, _, slotId):
             let day = Date(), plan = fuelPlan(on: day)
             guard let slot = plan.slots.first(where: { $0.id == slotId }) else { t.status = .failed; return t }
             let store = FuelStore.shared, before = store.log(day)
             store.update(day, plan: plan) { $0.log(items, at: slot, own: store.saved.foods) }
-            t.undo = .fuel(day: day, log: before)
+            t.undo = .fuel(day: day, before: before, after: FuelStore.shared.log(day))
         case let .supplement(doseId, _, _):
             let day = Date(), plan = fuelPlan(on: day), store = FuelStore.shared, before = store.log(day)
             guard let dose = plan.supplements.first(where: { $0.id == doseId }), before.ticks[doseId] == nil else { t.status = .failed; return t }
             store.update(day, plan: plan) { $0.tick(dose) }
-            t.undo = .fuel(day: day, log: before)
+            t.undo = .fuel(day: day, before: before, after: FuelStore.shared.log(day))
         case let .mood(m):
             let c = MindCheckIn(date: Date(), mood: m)
             MindStore.shared.addCheckIn(c)
             t.undo = .mood(c)
         case let .move(id, wd, _):
             guard moveTargets(id).contains(wd) else { t.status = .failed; return t }
-            let before = state.synced?.moves
+            let before = state.synced?.moves ?? []
             moveSession(id, to: wd)
-            t.undo = .moves(before)
+            t.undo = .moves(before: before, after: state.synced?.moves ?? [])
         case let .skip(id, _):
             guard let s = plan?.sessions.first(where: { $0.id == id }), canSkip(s) else { t.status = .failed; return t }
             skipSession(id)
@@ -274,7 +275,7 @@ extension AppModel {
             let n = NotificationManager.shared, before = n.prefs
             if let m { n.prefs.reminderMinutes = m }
             n.prefs.sessionReminders = m != nil
-            t.undo = .notify(before)
+            t.undo = .reminder(minutes: before.reminderMinutes, on: before.sessionReminders)
             Task { await n.reschedule(self) }
         case let .voice(v):
             let before = AskCoachPref.speak
@@ -290,15 +291,17 @@ extension AppModel {
         var t = t
         guard t.status == .done, let u = t.undo else { return t }
         switch u {
-        case let .fuel(day, log):
-            FuelStore.shared.update(day, plan: fuelPlan(on: day)) { $0 = log }
+        case let .fuel(day, before, after):
+            // Only what Coach added goes; anything logged since stays (#1175).
+            let store = FuelStore.shared
+            store.update(day, plan: fuelPlan(on: day)) { $0.undo(from: before, to: after, own: store.saved.foods) }
         case let .drink(id):
             DrinkStore.shared.remove(id)
         case let .mood(c):
             MindStore.shared.removeCheckIn(c)
-        case let .moves(before):
+        case let .moves(before, after):
             guard var sp = state.synced else { break }
-            sp.moves = before
+            sp.moves = SessionMove.undoing(sp.moves ?? [], from: before, to: after)
             state.synced = sp
             state.profileDirty = true
             replanCurrentWeek()
@@ -310,8 +313,9 @@ extension AppModel {
             restoreSessionEdit(id, to: blocks)
         case let .record(id):
             _ = undoWorkout(id)
-        case let .notify(prefs):
-            NotificationManager.shared.prefs = prefs
+        case let .reminder(minutes, on):
+            NotificationManager.shared.prefs.reminderMinutes = minutes
+            NotificationManager.shared.prefs.sessionReminders = on
             Task { await NotificationManager.shared.reschedule(self) }
         case let .voice(v):
             UserDefaults.standard.set(v.rawValue, forKey: AskCoachPref.speakKey)

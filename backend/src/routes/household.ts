@@ -25,6 +25,8 @@ export const MAX_PENDING_INVITES = 5;
 export const MAX_STATE_BYTES = 256 * 1024;
 export const MAX_SHARE_BYTES = 256 * 1024;
 export const SHARE_TTL_DAYS = 30;
+/** Ticked grocery lines a household may hold (#1176). */
+export const MAX_BOUGHT = 2000;
 /** Copies a member may send a day. */
 export const SHARES_PER_DAY = 20;
 
@@ -290,6 +292,8 @@ export const householdRoutes = (r: FastifyInstance, db: DB, now: () => Date, pus
       const put = db.prepare('INSERT OR IGNORE INTO household_bought (household_id, item_id, user_id, at) VALUES (?, ?, ?, ?)');
       const del = db.prepare('DELETE FROM household_bought WHERE household_id = ? AND item_id = ?');
       for (const i of b.itemIds) b.bought ? put.run(h, i, me, ts) : del.run(h, i);
+      const { n } = db.prepare('SELECT COUNT(*) AS n FROM household_bought WHERE household_id = ?').get(h) as { n: number };
+      if (b.bought && n > MAX_BOUGHT) throw new ApiError(400, 'too_many_items', 'That grocery list is full. Clear the bought items first.');
     });
     return { bought: view(me).household!.bought };
   });

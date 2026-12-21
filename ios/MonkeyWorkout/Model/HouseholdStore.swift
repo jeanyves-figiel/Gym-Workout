@@ -64,12 +64,23 @@ final class HouseholdStore {
     private(set) var needsLeave: String?
 
     @ObservationIgnored var api: APIClient?
-    /// Revision of the plan on this phone (last read or written).
-    @ObservationIgnored private var rev = 0
+    /// Revision here and changes still to send, kept over a relaunch (#1176).
+    @ObservationIgnored private var sync: HouseholdSync {
+        didSet {
+            guard sync != oldValue else { return }
+            UserDefaults.standard.set(try? JSONEncoder().encode(sync), forKey: Self.syncKey)
+        }
+    }
+    private static let syncKey = "householdSync.v1"
+    /// Bumped by every change and every write here: a read that started before it is out of date.
+    @ObservationIgnored private var edits = 0
     @ObservationIgnored private var pushTask: Task<Void, Never>?
+    @ObservationIgnored private var pushing = false
+    @ObservationIgnored private var ticking = false
     @ObservationIgnored private var lastRead: Date = .distantPast
 
     private init() {
+        sync = UserDefaults.standard.data(forKey: Self.syncKey).flatMap { try? JSONDecoder().decode(HouseholdSync.self, from: $0) } ?? HouseholdSync()
         FuelStore.shared.onShareChange = { [weak self] plan, ticked, unticked in
             self?.changedHere(plan: plan, ticked: ticked, unticked: unticked)
         }
@@ -100,8 +111,15 @@ final class HouseholdStore {
     func refresh(force: Bool = false) async {
         guard let api, force || Date().timeIntervalSince(lastRead) > 8 else { return }
         lastRead = Date()
+        let before = edits
         do {
-            take(try await api.household(SharedFuelPlan.self))
+            let read = try await api.household(SharedFuelPlan.self)
+            // Something changed or was sent here meanwhile: this answer may not have it yet, read again next time.
+            guard edits == before, !pushing, !ticking else {
+                lastRead = .distantPast
+                return
+            }
+            take(read)
             copies = (try? await api.fuelShares(SharedFuelPlan.self)) ?? copies
         } catch {
             // Offline or signed out: keep what was shown.
@@ -122,42 +140,74 @@ final class HouseholdStore {
         let first = household == nil
         household = v.household
         guard let h = v.household else {
-            rev = 0
+            sync = HouseholdSync()
             return
         }
         let fuel = FuelStore.shared
-        if h.rev != rev {
-            if let st = h.state {
-                if st != fuel.sharedPlan {
-                    fuel.applyShared(st)
-                    if !first, let by = h.updatedBy, by.userId != meId { show("\(by.nickname) changed the plan") }
+        let starter = h.members.min { $0.joinedAt < $1.joinedAt }?.me == true
+        let mineWaited = sync.planDirty
+        switch sync.read(household: h.id, rev: h.rev, hasPlan: h.state != nil, byMe: h.updatedBy?.userId == meId, mine: starter) {
+        case .none:
+            break
+        case .push:
+            if pushTask == nil { schedulePush(after: 0) }
+        case .apply:
+            pushTask?.cancel()
+            pushTask = nil
+            if let st = h.state, st != fuel.sharedPlan {
+                fuel.applyShared(st)
+                if mineWaited {
+                    show("Your partner changed the plan first. Showing theirs.")
+                } else if !first, let by = h.updatedBy, by.userId != meId {
+                    show("\(by.nickname) changed the plan")
                 }
-                rev = h.rev
-            } else {
-                // Nobody wrote a plan yet: mine becomes the household's.
-                rev = h.rev
-                schedulePush(after: 0)
             }
         }
-        fuel.applySharedBought(Set(h.bought.map(\.itemId)))
-        // Everyone in the household eats: servings follow.
-        if h.members.count > fuel.saved.people { fuel.setPlanOptions(people: h.members.count) }
+        fuel.applySharedBought(sync.bought(Set(h.bought.map(\.itemId))))
+        sendTicks()
+        // Everyone in the household eats: servings follow, once the household has a plan (never push mine over theirs).
+        if h.state != nil || starter, h.members.count > fuel.saved.people { fuel.setPlanOptions(people: h.members.count) }
     }
 
     // MARK: Writing
 
     private func changedHere(plan: Bool, ticked: Set<String>, unticked: Set<String>) {
-        guard household != nil, let api else { return }
-        if plan { schedulePush(after: 1.5) }
+        guard sync.household != nil else { return }
+        edits += 1
+        if plan {
+            sync.planDirty = true
+            schedulePush(after: 1.5)
+        }
         if !ticked.isEmpty || !unticked.isEmpty {
-            Task {
-                if !ticked.isEmpty { try? await api.setHouseholdBought(Array(ticked), bought: true) }
-                if !unticked.isEmpty { try? await api.setHouseholdBought(Array(unticked), bought: false) }
+            sync.tick(ticked, off: unticked)
+            sendTicks()
+        }
+    }
+
+    /// Sends the ticks that wait, 200 at a time; offline they stay for the next read.
+    private func sendTicks() {
+        guard let api, !ticking, !sync.ticks.isEmpty else { return }
+        ticking = true
+        Task {
+            defer { ticking = false }
+            while let on = sync.ticks.first?.value {
+                let batch = Dictionary(uniqueKeysWithValues: sync.ticks.filter { $0.value == on }.prefix(200).map { ($0.key, $0.value) })
+                do {
+                    try await api.setHouseholdBought(Array(batch.keys), bought: on)
+                } catch let APIError.server(status, _, _) where (400..<500).contains(status) && status != 401 && status != 429 {
+                    // Refused for good (left the household, list full): don't ask forever.
+                } catch {
+                    return
+                }
+                sync.sent(batch)
+                edits += 1
             }
         }
     }
 
     private func schedulePush(after seconds: Double) {
+        // A write on its way finishes first; it sees the change and sends again.
+        guard !pushing else { return }
         pushTask?.cancel()
         pushTask = Task { [weak self] in
             if seconds > 0 { try? await Task.sleep(for: .seconds(seconds)) }
@@ -167,14 +217,29 @@ final class HouseholdStore {
     }
 
     private func push() async {
-        guard let api, household != nil else { return }
+        pushTask = nil
+        guard let api, sync.household != nil, sync.planDirty, !pushing else { return }
+        pushing = true
+        let sent = FuelStore.shared.sharedPlan
+        var stale = false
         do {
-            rev = try await api.putHouseholdState(rev: rev, state: FuelStore.shared.sharedPlan)
+            let rev = try await api.putHouseholdState(rev: sync.rev, state: sent)
+            sync.rev = rev
+            sync.planDirty = FuelStore.shared.sharedPlan != sent
+            edits += 1
         } catch let APIError.server(status, _, _) where status == 409 {
-            show("Your partner changed the plan first. Showing theirs.")
-            await refresh(force: true)
+            stale = true
+        } catch let APIError.server(status, _, _) where status == 404 || status == 413 {
+            // Left the household or too big to share: asking again won't help until the plan changes.
+            sync.planDirty = false
         } catch {
-            // Offline: the next change or read tries again.
+            // Offline: still marked, the next read sends it.
+        }
+        pushing = false
+        if stale {
+            await refresh(force: true)
+        } else if sync.planDirty, FuelStore.shared.sharedPlan != sent {
+            schedulePush(after: 1.5)
         }
     }
 
@@ -198,16 +263,13 @@ final class HouseholdStore {
         guard let api else { return }
         error = nil
         do {
-            // Their plan replaces mine on this phone (the household's is the truth): read it as new.
-            rev = -1
+            // Their plan replaces mine on this phone: a household this phone doesn't know is read as new.
             take(try await api.acceptHouseholdInvite(id, leaveCurrent: leaveCurrent, SharedFuelPlan.self))
             needsLeave = nil
         } catch let APIError.server(_, code, message) where code == "in_household" {
-            rev = household?.rev ?? 0
             needsLeave = id
             self.error = message
         } catch {
-            rev = household?.rev ?? 0
             self.error = Self.message(error)
         }
     }
@@ -229,8 +291,9 @@ final class HouseholdStore {
         do {
             try await api.leaveHousehold()
             household = nil
-            rev = 0
+            sync = HouseholdSync()
             pushTask?.cancel()
+            pushTask = nil
         } catch { self.error = Self.message(error) }
     }
 
@@ -266,8 +329,10 @@ final class HouseholdStore {
         incoming = []
         outgoing = []
         copies = []
-        rev = 0
+        sync = HouseholdSync()
+        UserDefaults.standard.removeObject(forKey: Self.syncKey)
         pushTask?.cancel()
+        pushTask = nil
     }
 
     private static func message(_ e: Error) -> String {

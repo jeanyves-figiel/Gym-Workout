@@ -147,6 +147,18 @@ describe('Gym Map (#406)', () => {
     expect((await send('POST', '/v1/me/gym-walk', { frames: Array(7).fill(jpeg), catalog }, a)).statusCode).toBe(400);
   });
 
+  it('batches of one walk share a daily scan (#1180)', async () => {
+    const a = await signUp('a@example.com');
+    const jpeg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff]), Buffer.alloc(200, 1)]).toString('base64');
+    const catalog = [{ id: 'bench', label: 'Bench' }];
+    const walk = async (walkId: string) =>
+      ((await send('POST', '/v1/me/gym-walk', { walkId, frames: [jpeg], catalog }, a)).json() as { remainingToday: number }).remainingToday;
+    const one = '3f2504e0-4f89-41d3-9a0c-0305e82c3301';
+    const two = '3f2504e0-4f89-41d3-9a0c-0305e82c3302';
+    expect([await walk(one), await walk(one), await walk(one), await walk(one), await walk(one), await walk(two)]).toEqual([29, 29, 29, 29, 28, 27]);
+    expect((db.prepare('SELECT SUM(count) AS n FROM ai_daily_usage').get() as { n: number }).n).toBe(6);
+  });
+
   it('cleanWalk keeps known ids, adds repeats, caps counts and pads missing frames (#1171)', () => {
     const catalog = [{ id: 'treadmill', label: 'Treadmill' }];
     expect(

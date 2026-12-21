@@ -91,6 +91,13 @@ final class AIConsentStore {
         resume()
     }
 
+    /// Another account answers for itself (#1182).
+    func signOut() {
+        state = AIConsentState()
+        UserDefaults.standard.removeObject(forKey: Self.key)
+        dismissed()
+    }
+
     private func resume() {
         let w = waiting
         waiting = []

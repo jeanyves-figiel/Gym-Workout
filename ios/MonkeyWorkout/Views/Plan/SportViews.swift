@@ -892,15 +892,22 @@ struct SportSessionSheet: View {
         }
         .task {
             guard !entry.local else { return }
-            track = await health.track(for: entry.id)?.thinned()
-            runs = entry.sport.downhill ? track?.runs() ?? [] : []
-            guard entry.sport.downhill, var t = track, t.points.count >= 2 else { return }
+            guard var full = await health.track(for: entry.id) else { return }
+            var t = full.thinned()
+            track = t
+            runs = entry.sport.downhill ? t.runs() : []
+            guard entry.sport.downhill, t.points.count >= 2 else { return }
             // Riding style and weather from the workout (#1146 #1147), then the whole day at once (#1141).
             let extras = await health.skiExtras(for: entry.id)
             t.style = extras.style
+            full.style = extras.style
             celsius = extras.celsius
             let maxHR = Self.maxHR(health.snapshot.birthYear)
-            let day = SkiDay(track: t, maxHR: maxHR)
+            // Worked out on the whole track, drawn on the thinned one (#1178).
+            let whole = full, shown = t
+            let day = await Task.detached(priority: .userInitiated) {
+                SkiDay(track: whole, maxHR: maxHR).moved(from: whole.points.count, to: shown.points.count)
+            }.value
             track = t
             skiDay = day
             let season = SkiSeasonStore.shared

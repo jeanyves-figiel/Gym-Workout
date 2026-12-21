@@ -91,6 +91,18 @@ struct SlopeDetectorTests {
         #expect(abs(d.liftSeconds - 810) < 150)
     }
 
+    /// Riding straight off the lift (#1178): the whole drop counts, not only from where the descent was sure.
+    @Test func dropCountsFromTheLiftTop() {
+        var day = Day(seed: 5, noiseMetres: 0.4)
+        day.seg(60, 0, kmh: 1)
+        day.seg(200, 1.5, kmh: 15)
+        day.seg(100, -2, kmh: 40)
+        let d = SlopeDetector()
+        for (t, a, k) in day.samples { d.speed(k); d.add(a, at: t) }
+        guard case let .run(drop, _, _)? = d.finish(at: day.t).first else { Issue.record("no run"); return }
+        #expect(abs(drop - 200) < 6)
+    }
+
     @Test func standingStillIsNeither() {
         let d = SlopeDetector()
         let t0 = Date(timeIntervalSince1970: 0)

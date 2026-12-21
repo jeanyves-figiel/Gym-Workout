@@ -126,6 +126,28 @@ public struct FuelDayLog: Codable, Hashable, Sendable {
         for k in Portions.Kind.allCases { eaten[k] -= t.added[k] }
     }
 
+    /// Takes back one change (`before` → `after`) and keeps everything logged since (#1175): Coach's Undo.
+    public mutating func undo(from before: FuelDayLog, to after: FuelDayLog, own: [Food] = []) {
+        glasses = max(0, glasses - (after.glasses - before.glasses))
+        for key in Set(before.ticks.keys).union(after.ticks.keys).sorted() where before.ticks[key] != after.ticks[key] {
+            if ticks[key] == after.ticks[key] {
+                untick(key)
+                guard let was = before.ticks[key] else { continue }
+                ticks[key] = was
+                for k in Portions.Kind.allCases { eaten[k] += was.added[k] }
+            } else if let at = [key, Self.foodKey(key)].first(where: { ticks[$0]?.foods != nil }), var left = ticks[at]?.foods {
+                // More foods on that meal since: only the added servings go.
+                let had = before.ticks[key]?.foods ?? []
+                for f in after.ticks[key]?.foods ?? [] {
+                    let added = f.servings - (had.first { $0.foodId == f.foodId }?.servings ?? 0)
+                    guard added > 0, let i = left.firstIndex(where: { $0.foodId == f.foodId }) else { continue }
+                    if left[i].servings - added > 0 { left[i].servings -= added } else { left.remove(at: i) }
+                }
+                setFoods(left, key: at, own: own)
+            }
+        }
+    }
+
     /// 0…1: portions eaten against the day's portions (each kind capped at its target), or ticked meals when
     /// no portions were counted.
     public func fuelled(_ plan: FuelPlan) -> Double {

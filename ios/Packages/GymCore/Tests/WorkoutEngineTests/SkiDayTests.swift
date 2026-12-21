@@ -45,6 +45,41 @@ import Testing
         #expect(d.fastest != nil && d.longest != nil && d.biggestDrop != nil)
     }
 
+    @Test func sameNumbersHoweverFewPoints() { // #1178
+        // One fix a second: the 10 s fixes with the seconds between filled in.
+        let coarse = day(cycles: 5, slower: 1).points
+        var pts: [SportTrack.Point] = []
+        for (a, b) in zip(coarse, coarse.dropFirst()) {
+            for k in 0..<10 {
+                let f = Double(k) / 10
+                pts.append(.init(lat: a.lat, lon: a.lon + (b.lon - a.lon) * f, alt: a.alt + (b.alt - a.alt) * f, speed: a.speed,
+                                 time: a.time.addingTimeInterval(Double(k)), hr: a.hr))
+            }
+        }
+        let full = SportTrack(points: pts)
+        let d = SkiDay(track: full, maxHR: 190)
+        #expect(d.runs.count == 5)
+        for max in [60, 300, 600] {
+            let thin = full.thinned(max: max)
+            #expect(thin.points.count == max)
+            #expect(thin.topKmh == full.topKmh && thin.meters == full.meters && thin.vertical() == full.vertical())
+            #expect(thin.runs().map(\.drop) == full.runs().map(\.drop))
+            let m = d.moved(from: full.points.count, to: max)
+            #expect(m.vertical == d.vertical && m.topKmh == d.topKmh && m.turns == d.turns)
+            for r in m.runs {
+                #expect(r.run.from <= r.run.to && r.run.to < max)
+                #expect(abs(thin.points[r.run.from].time.timeIntervalSince(r.start)) <= full.seconds / Double(max))
+            }
+        }
+    }
+
+    @Test func standingStillAddsNoDistance() { // #1178
+        let pts = (0..<600).map { i in
+            SportTrack.Point(lat: 46 + (i % 2 == 0 ? 0.00001 : 0), lon: 9, alt: 1000, speed: 0, time: t0.addingTimeInterval(Double(i)))
+        }
+        #expect(SportTrack(points: pts).meters == 0)
+    }
+
     @Test func timelineAlternates() {
         let d = SkiDay(track: day(cycles: 3))
         let kinds = d.timeline.map { item -> String in

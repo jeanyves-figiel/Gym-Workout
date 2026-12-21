@@ -101,9 +101,12 @@ public struct CoachChatDo: Codable, Sendable, Equatable {
     public var on: Bool?
     /// voice: whenTalking / always / never.
     public var value: String?
+    /// drinks: they were last night's (#1175).
+    public var lastNight: Bool?
 
     public init(kind: String, glasses: Int? = nil, foods: String? = nil, meal: String? = nil, mood: Int? = nil,
-                weekday: Int? = nil, from: String? = nil, to: String? = nil, minutes: Int? = nil, on: Bool? = nil, value: String? = nil) {
+                weekday: Int? = nil, from: String? = nil, to: String? = nil, minutes: Int? = nil, on: Bool? = nil, value: String? = nil, lastNight: Bool? = nil) {
+        self.lastNight = lastNight
         self.minutes = minutes
         self.on = on
         self.value = value

@@ -211,6 +211,18 @@ public struct SkiDay: Equatable, Sendable {
         peakHR = peak
     }
 
+    /// The day worked out on a whole track of `n` points, with its indexes moved onto that track thinned to `max` (#1178).
+    public func moved(from n: Int, to max: Int) -> SkiDay {
+        guard n > max else { return self }
+        var d = self
+        for i in d.runs.indices { d.runs[i].run = d.runs[i].run.moved(from: n, to: max) }
+        for i in d.lifts.indices {
+            d.lifts[i].from = SportTrack.thinIndex(d.lifts[i].from, from: n, to: max)
+            d.lifts[i].to = SportTrack.thinIndex(d.lifts[i].to, from: n, to: max)
+        }
+        return d
+    }
+
     /// Coach's short read of the day (#1149), most telling first.
     public func notes() -> [String] {
         var out: [String] = []
@@ -286,6 +298,9 @@ public struct SkiDaySummary: Codable, Equatable, Sendable, Identifiable {
     public var pistes: [String]
     /// Track, thinned to ~120 points as lat, lon, … for the season map.
     public var line: [Double]
+    /// How the numbers were worked out: 2 = from the whole track (#1178). Nil on older saves.
+    public var version: Int?
+    public static let current = 2
 
     public init(id: UUID, date: Date, resort: String? = nil, day: SkiDay, track: SportTrack, pistes: [String] = []) {
         self.id = id
@@ -300,6 +315,7 @@ public struct SkiDaySummary: Codable, Equatable, Sendable, Identifiable {
         jumps = day.jumps
         bestAir = day.bestAir
         self.pistes = pistes
+        version = Self.current
         line = track.thinned(max: 120).points.flatMap { [($0.lat * 1e5).rounded() / 1e5, ($0.lon * 1e5).rounded() / 1e5] }
     }
 }

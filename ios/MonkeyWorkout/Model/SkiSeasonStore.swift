@@ -56,11 +56,19 @@ final class SkiSeasonStore {
         guard !loading else { return }
         loading = true
         defer { loading = false }
-        let known = Set(days.map(\.id))
+        // Days summed up before the whole track was read (#1178) are worked out again, once.
+        let known = Set(days.filter { $0.version == SkiDaySummary.current }.map(\.id))
+        let mine = account
         for w in await health.downhillWorkouts(since: SkiSeason.start(of: Date())) where !known.contains(w.id) {
-            guard let track = await health.track(for: w.id)?.thinned(max: 1500) else { continue }
-            let day = SkiDay(track: track, maxHR: maxHR)
-            save(SkiDaySummary(id: w.id, date: w.start, resort: await Self.resort(track), day: day, track: track))
+            guard var track = await health.track(for: w.id), track.points.count >= 2 else { continue }
+            track.style = await health.skiExtras(for: w.id).style
+            let full = track
+            let day = await Task.detached(priority: .utility) { SkiDay(track: full, maxHR: maxHR) }.value
+            let old = summary(w.id)
+            var resort = old?.resort
+            if resort == nil { resort = await Self.resort(full) }
+            guard mine == account else { return }
+            save(SkiDaySummary(id: w.id, date: w.start, resort: resort, day: day, track: full, pistes: old?.pistes ?? []))
         }
     }
 
@@ -69,6 +77,18 @@ final class SkiSeasonStore {
         guard let low = track.points.min(by: { $0.alt < $1.alt }) else { return nil }
         let place = try? await CLGeocoder().reverseGeocodeLocation(CLLocation(latitude: low.lat, longitude: low.lon)).first
         return place?.areasOfInterest?.first ?? place?.locality ?? place?.name
+    }
+
+    /// Bumped on sign-out, so a refresh still running doesn't write into the next account's season.
+    @ObservationIgnored private var account = 0
+
+    /// Ski days, resorts and their weather belong to the account that signs out (#1182).
+    func signOut() {
+        account += 1
+        days = []
+        weatherByDay = [:]
+        try? FileManager.default.removeItem(at: file)
+        try? FileManager.default.removeItem(at: weatherFile)
     }
 
     private func persist() {

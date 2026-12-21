@@ -47,6 +47,20 @@ public struct SportTrack: Equatable, Sendable {
         public var meters: Double = 0
         public var seconds: TimeInterval = 0
         public var avgKmh: Double { seconds > 0 ? meters / seconds * 3.6 : 0 }
+
+        /// The same run on a track thinned from `n` points to `max`.
+        func moved(from n: Int, to max: Int) -> Run {
+            var r = self
+            r.from = SportTrack.thinIndex(from, from: n, to: max)
+            r.to = SportTrack.thinIndex(to, from: n, to: max)
+            return r
+        }
+    }
+
+    /// Where point `i` of `n` lands among `max` evenly picked ones.
+    static func thinIndex(_ i: Int, from n: Int, to max: Int) -> Int {
+        guard n > max, n > 1 else { return i }
+        return Int((Double(i) * Double(max - 1) / Double(n - 1)).rounded())
     }
 
     public var points: [Point]
@@ -64,15 +78,34 @@ public struct SportTrack: Equatable, Sendable {
         self.style = style
     }
 
-    /// At most `max` points, evenly picked (first and last kept), so maps and charts stay light.
+    /// What the whole track measured, kept by `thinned` so every screen shows the same numbers however few points it
+    /// draws (#1178). Runs are indexes into the thinned points.
+    public struct Measured: Equatable, Sendable {
+        public var topKmh: Double?
+        public var highest: Double?
+        public var up: Double
+        public var down: Double
+        public var meters: Double
+        public var runs: [Run]
+    }
+
+    public internal(set) var measured: Measured?
+
+    /// At most `max` points, evenly picked (first and last kept), so maps and charts stay light. For drawing: speed,
+    /// climb, distance and runs stay those of the whole track.
     public func thinned(max: Int = 600) -> SportTrack {
         guard points.count > max, max > 1 else { return self }
         let step = Double(points.count - 1) / Double(max - 1)
-        return SportTrack(points: (0..<max).map { points[Int((Double($0) * step).rounded())] }, laps: laps, lifts: lifts, style: style)
+        var t = SportTrack(points: (0..<max).map { points[Int((Double($0) * step).rounded())] }, laps: laps, lifts: lifts, style: style)
+        let v = vertical()
+        t.measured = Measured(topKmh: topKmh, highest: highest, up: v.up, down: v.down, meters: meters,
+                              runs: runs().map { $0.moved(from: points.count, to: max) })
+        return t
     }
 
     /// Fastest speed in km/h, as the median of 3 neighbours so a single GPS jump doesn't count.
     public var topKmh: Double? {
+        if let measured { return measured.topKmh }
         guard points.count >= 3 else { return points.map(\.speed).max().map { $0 * 3.6 } }
         return (1..<(points.count - 1)).map { i in
             [points[i - 1].speed, points[i].speed, points[i + 1].speed].sorted()[1]
@@ -81,6 +114,7 @@ public struct SportTrack: Equatable, Sendable {
 
     /// Metres climbed and dropped, ignoring changes under `noise` metres (GPS altitude wobbles).
     public func vertical(noise: Double = 3) -> (up: Double, down: Double) {
+        if let measured, noise == 3 { return (measured.up, measured.down) }
         guard var ref = points.first?.alt else { return (0, 0) }
         var up = 0.0, down = 0.0
         for p in points.dropFirst() {
@@ -93,11 +127,12 @@ public struct SportTrack: Equatable, Sendable {
         return (up, down)
     }
 
-    public var highest: Double? { points.map(\.alt).max() }
+    public var highest: Double? { measured?.highest ?? points.map(\.alt).max() }
 
     /// Downhill runs: a drop of at least `minDrop` metres ends when the track climbs `lift` metres again (a lift).
     public func runs(minDrop: Double = 40, lift: Double = 25) -> [Run] {
         guard !points.isEmpty else { return [] }
+        if let measured, minDrop == 40, lift == 25 { return measured.runs }
         if !lifts.isEmpty { return liftRuns(minDrop: min(minDrop, 30)) }
         let dist = distances
         var out: [Run] = []
@@ -108,7 +143,7 @@ public struct SportTrack: Equatable, Sendable {
             // The run starts when the descent does, not while waiting at the top (#445 day parts).
             var start = top
             while start < end - 1 && points[start + 1].alt >= points[top].alt - 2 { start += 1 }
-            let fastest = points[start...end].map(\.speed).max() ?? 0
+            let fastest = topSpeed(start, end)
             out.append(Run(from: start, to: end, drop: drop, topKmh: fastest * 3.6, meters: dist[end] - dist[start],
                            seconds: points[end].time.timeIntervalSince(points[start].time)))
         }
@@ -128,6 +163,12 @@ public struct SportTrack: Equatable, Sendable {
         return out
     }
 
+    /// Fastest speed (m/s) between two points, median of 3 neighbours like `topKmh`.
+    private func topSpeed(_ from: Int, _ to: Int) -> Double {
+        guard to - from >= 2 else { return points[from...to].map(\.speed).max() ?? 0 }
+        return ((from + 1)..<to).map { [points[$0 - 1].speed, points[$0].speed, points[$0 + 1].speed].sorted()[1] }.max() ?? 0
+    }
+
     /// Runs between the Watch's lift rides (#1129): in each stretch off a lift, from its highest point to the lowest after it.
     private func liftRuns(minDrop: Double) -> [Run] {
         let dist = distances
@@ -144,7 +185,7 @@ public struct SportTrack: Equatable, Sendable {
             if low > top, drop >= minDrop {
                 var start = top
                 while start < low - 1 && points[start + 1].alt >= points[top].alt - 2 { start += 1 }
-                let fastest = points[start...low].map(\.speed).max() ?? 0
+                let fastest = topSpeed(start, low)
                 out.append(Run(from: start, to: low, drop: drop, topKmh: fastest * 3.6, meters: dist[low] - dist[start],
                                seconds: points[low].time.timeIntervalSince(points[start].time)))
             }
@@ -173,15 +214,26 @@ extension SportTrack {
         return 2 * r * asin(min(1, sqrt(h)))
     }
 
-    /// Metres from the start at each point.
+    /// Metres from the start at each point. A step counts once it leaves the last counted point by 3 m, so GPS jitter
+    /// while standing in a queue adds next to nothing.
     public var distances: [Double] {
         var out: [Double] = []
         out.reserveCapacity(points.count)
-        for i in points.indices { out.append(i == 0 ? 0 : out[i - 1] + Self.metres(points[i - 1], points[i])) }
+        var from = 0
+        for i in points.indices {
+            guard let last = out.last else { out.append(0); continue }
+            let d = Self.metres(points[from], points[i])
+            if d >= 3 {
+                out.append(last + d)
+                from = i
+            } else {
+                out.append(last)
+            }
+        }
         return out
     }
 
-    public var meters: Double { distances.last ?? 0 }
+    public var meters: Double { measured?.meters ?? distances.last ?? 0 }
 
     /// Climb in % at each point, over `window` metres around it (up positive), so GPS wobble doesn't spike.
     public func grades(window: Double = 80) -> [Double] {
@@ -311,9 +363,16 @@ extension SportTrack {
         }
     }
 
-    /// Metres per second between point `i` and the next.
+    /// Metres per second between point `i` and the next. With a fix every second or so, over the 20 s around it: one
+    /// jumpy fix must not end a break.
     private func segmentSpeed(_ i: Int) -> Double {
-        let dt = points[i + 1].time.timeIntervalSince(points[i].time)
-        return dt > 0 ? Self.metres(points[i], points[i + 1]) / dt : 0
+        var a = i, b = i + 1
+        if points[b].time.timeIntervalSince(points[a].time) < 5 {
+            let mid = points[i].time
+            while a > 0 && mid.timeIntervalSince(points[a - 1].time) <= 10 { a -= 1 }
+            while b < points.count - 1 && points[b + 1].time.timeIntervalSince(mid) <= 10 { b += 1 }
+        }
+        let dt = points[b].time.timeIntervalSince(points[a].time)
+        return dt > 0 ? Self.metres(points[a], points[b]) / dt : 0
     }
 }

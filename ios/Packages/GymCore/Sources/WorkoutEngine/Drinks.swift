@@ -93,6 +93,12 @@ public enum Drinks {
 
     public static func total(_ entries: [DrinkEntry]) -> Double { entries.reduce(0) { $0 + $1.standard } }
 
+    /// When "last night" was (#1175): 23:00 yesterday, or now while that night isn't over (before 06:00).
+    public static func lastNightDate(now: Date, calendar cal: Calendar) -> Date {
+        let today = cal.startOfDay(for: now)
+        return cal.component(.hour, from: now) < 6 ? now : today.addingTimeInterval(-3600)
+    }
+
     /// Drinks since yesterday noon: "last night" for the morning verdict, tonight's tally in the evening.
     public static func lastNight(_ entries: [DrinkEntry], now: Date, calendar cal: Calendar) -> [DrinkEntry] {
         let from = cal.startOfDay(for: now).addingTimeInterval(-12 * 3600)

@@ -235,8 +235,15 @@ final class SportTracker: NSObject {
     private var slope = SlopeDetector()
     private let altimeter = CMAltimeter()
     private var baro = false
-    /// Last barometric altitude counted for up / down (3 m steps).
-    private var baroRef: Double?
+    /// Last level counted for up / down (3 m steps), on the barometer's curve.
+    private var levelRef: Double?
+    /// When the barometer was last switched on; without a reading soon after, GPS altitude stands in (#1179).
+    private var baroFrom: Date?
+    /// Level while GPS stands in for a barometer that gave nothing yet.
+    private var gpsLevel: Double?
+    /// The iPhone follows this session; tried again when it was out of reach.
+    private var mirroring = false
+    private var mirrorTried = Date.distantPast
     private var home: CLLocation?
     private var saverTimer: Timer?
     private let trailMax = 400
@@ -280,7 +287,7 @@ final class SportTracker: NSObject {
             return
         }
         // The iPhone follows the session live (#1130): Train banner, live page, Live Activity. Climbing has its own sync.
-        if sport != .climbing { try? await s.startMirroringToCompanionDevice() }
+        if sport != .climbing { mirror(s) }
         if sport == .climbing { startClimb(now) }
         if sport.usesGPS { startLocation() }
         if run != nil { startRun() }
@@ -310,7 +317,11 @@ final class SportTracker: NSObject {
         pending = []
         last = nil
         altRef = nil
-        baroRef = nil
+        levelRef = nil
+        baroFrom = nil
+        gpsLevel = nil
+        mirroring = false
+        mirrorTried = .distantPast
         baroLast = nil
         baroOffset = 0
         baroAt = nil
@@ -436,9 +447,15 @@ final class SportTracker: NSObject {
     private func startAltimeter() {
         guard CMAltimeter.isRelativeAltitudeAvailable() else { baro = false; return }
         baro = true
-        baroRef = nil
-        altimeter.startRelativeAltitudeUpdates(to: .main) { [weak self] data, _ in
-            guard let data else { return }
+        // Motion access refused: no reading will ever come, GPS altitude counts from the first fix.
+        let status = CMAltimeter.authorizationStatus()
+        guard status != .denied, status != .restricted else { baroFrom = .distantPast; return }
+        baroFrom = Date()
+        altimeter.startRelativeAltitudeUpdates(to: .main) { [weak self] data, error in
+            guard let data else {
+                if error != nil { Task { @MainActor in self?.baroFailed() } }
+                return
+            }
             let rel = data.relativeAltitude.doubleValue
             // When the sample was taken, not when it arrived: with the wrist down readings can come in batches (#1140).
             let at = Date(timeIntervalSinceNow: data.timestamp - ProcessInfo.processInfo.systemUptime)
@@ -448,19 +465,33 @@ final class SportTracker: NSObject {
 
     private func baroSample(_ rel: Double, at t: Date) {
         guard !paused, let sport else { return }
+        // GPS stood in until now: go on from its level.
+        if let level = gpsLevel {
+            baroOffset = level - rel
+            gpsLevel = nil
+        }
         baroLast = rel
         baroAt = t
-        // Relative to the start of this stretch (resume restarts at 0): carry the offset so the trend has no jump.
-        if let ref = baroRef {
-            let d = rel - ref
-            if abs(d) >= 3 {
-                if d > 0 { up += d } else { down -= d }
-                baroRef = rel
-            }
-        } else {
-            baroRef = rel
-        }
+        // Relative to the start of this stretch (resume restarts at 0): the offset carries on, so there is no jump.
+        climbed(to: rel + baroOffset)
         if sport.downhill { trend(rel + baroOffset, at: t) }
+    }
+
+    /// The barometer stopped with an error (Motion access refused at the prompt): GPS altitude takes over from here.
+    private func baroFailed() {
+        baroOffset += baroLast ?? 0
+        baroLast = nil
+        gpsToBaro = nil
+        baroFrom = .distantPast
+    }
+
+    /// Metres up and down in 3 m steps.
+    private func climbed(to level: Double) {
+        guard let ref = levelRef else { levelRef = level; return }
+        let d = level - ref
+        guard abs(d) >= 3 else { return }
+        if d > 0 { up += d } else { down -= d }
+        levelRef = level
     }
 
     /// Keeps the barometer's altitude continuous across pause / resume (each start counts from 0).
@@ -478,9 +509,10 @@ final class SportTracker: NSObject {
         if baro {
             altimeter.stopRelativeAltitudeUpdates()
             // Resume counts from 0 again: continue from the last level.
-            baroOffset += baroLast ?? 0
+            baroOffset = gpsLevel ?? baroOffset + (baroLast ?? 0)
             baroLast = nil
-            baroRef = nil
+            gpsLevel = nil
+            gpsToBaro = nil
         }
     }
 
@@ -543,7 +575,19 @@ final class SportTracker: NSObject {
         let now = Date()
         guard force || now.timeIntervalSince(liveSentAt) >= 10, let data = liveData(finished: false) else { return }
         liveSentAt = now
+        guard mirroring else { mirror(session); return }
         Task { try? await session.sendToRemoteWorkoutSession(data: data) }
+    }
+
+    /// Opens the session on the iPhone; when it is out of reach, again once a minute (#1179).
+    private func mirror(_ s: HKWorkoutSession) {
+        guard Date().timeIntervalSince(mirrorTried) >= 60 else { return }
+        mirrorTried = Date()
+        Task {
+            guard (try? await s.startMirroringToCompanionDevice()) != nil, session === s else { return }
+            mirroring = true
+            sendLive(force: true)
+        }
     }
 
     private func liveData(finished: Bool) -> Data? {
@@ -851,7 +895,17 @@ final class SportTracker: NSObject {
         if baro {
             // Lift vs run must never stall (#1140): readings fresh → keep the offset to GPS; none for 6 s → GPS
             // altitude on the barometer's curve feeds the trend until they come back.
-            guard downhill, let last = baroLast else { return }
+            guard let last = baroLast else {
+                // No reading at all 15 s in (#1179): GPS altitude counts, starting from the level reached so far.
+                guard let from = baroFrom, t.timeIntervalSince(from) > 15 else { return }
+                let k = gpsToBaro ?? (baroOffset - alt)
+                gpsToBaro = k
+                gpsLevel = alt + k
+                climbed(to: alt + k)
+                if downhill { trend(alt + k, at: t) }
+                return
+            }
+            guard downhill else { return }
             if let at = baroAt, t.timeIntervalSince(at) < 5 {
                 gpsToBaro = (last + baroOffset) - alt
             } else if let at = baroAt, t.timeIntervalSince(at) > 6, let k = gpsToBaro {

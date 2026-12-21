@@ -410,6 +410,8 @@ final class AppModel {
         MindStore.shared.signOut()
         DrinkStore.shared.signOut()
         AutoTrackStore.shared.signOut()
+        SkiSeasonStore.shared.signOut()
+        AIConsentStore.shared.signOut()
         ReferralStore.shared.signOut()
         WodStore.shared.signOut()
         SwimStore.shared.signOut()

@@ -407,6 +407,13 @@ describe('Coach can act (#999)', () => {
     expect(cleanDo([{ ...none, kind: 'drinks', glasses: 8, foods: ' beer ' }], ctx)).toEqual([{ ...none, kind: 'drinks', glasses: 8, foods: 'beer' }]);
     expect(cleanDo([{ ...none, kind: 'drinks', glasses: 0, foods: 'wine' }, { ...none, kind: 'drinks', glasses: 50, foods: 'wine' }], ctx)).toEqual([]);
     expect(cleanDo([{ ...none, kind: 'drinks', glasses: 2, foods: null }], ctx)).toEqual([{ ...none, kind: 'drinks', glasses: 2, foods: null }]);
+    expect(cleanDo([{ ...none, kind: 'drinks', glasses: 8, foods: 'beer', lastNight: true }], ctx))
+      .toEqual([{ ...none, kind: 'drinks', glasses: 8, foods: 'beer', lastNight: true }]);
+  });
+
+  it('passes a Sunday move on so the app can say no (#1175)', () => {
+    expect(cleanDo([{ ...none, kind: 'move', weekday: 1 }], { weekday: 7 })).toEqual([{ ...none, kind: 'move', weekday: 1 }]);
+    expect(cleanDo([{ ...none, kind: 'move', weekday: 1 }], { weekday: 2 })).toEqual([]);
   });
 
   it('caps at five, null-safe', () => {
