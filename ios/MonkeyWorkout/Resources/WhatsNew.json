@@ -1,11 +1,11 @@
 {
-  "id": "2026-12-20.1",
+  "id": "2026-12-21.1",
   "items": [
     {
-      "symbol": "map.fill",
+      "symbol": "checkmark.seal.fill",
       "tint": "strength",
-      "title": "Walk & film your gym",
-      "body": "Machines land on your map by themselves, sorted into zones. LiDAR iPhones also measure the room."
+      "title": "Sharper numbers",
+      "body": "Ski stats match on every screen, shared meal plans survive going offline, and Coach stops mistaking your workout for a tape measure."
     }
   ]
 }
