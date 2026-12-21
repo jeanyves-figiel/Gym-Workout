@@ -10,6 +10,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Cost guardrails** (#1168): US$ circuit breaker on all paid AI (Claude + Polly): `AI_DAILY_BUDGET_USD` (prod 25 / staging 5) and `AI_MONTHLY_BUDGET_USD` (300 / 50) from estimated spend in `ai_call_log`; at 100 % paid AI answers "busy" until the next UTC day / month (moderation keeps its own pool). Email alerts to `COST_ALERT_EMAIL` (else legal email) at 50/80/100 % of each budget and 80/100 % of `AI_DAILY_LIMIT`, once per threshold (`cost_alerts` table). Polly recordings priced and logged (feature `voice`), capped by `POLLY_DAILY_CHARS` (300k). Admin **AI usage** shows budget use. Vendor-side caps checklist in `docs/cost-guardrails.md`. Tests `costGuard.test.ts`.
 
 ### Changed
+- **What's new 2026-12-20.1** (bundle 113): Walk & film your gym (#1171); 2026-11-29.1 moved to history as build 116.
 - **TLS back at Fly's edge** (#1159, owner pick 2026-12-18): Fly's edge and Tigris negotiate hybrid post-quantum `X25519MLKEM768` since about 2026-12-07 (PQ TLS check 2026-12-12), so staging returns to `[http_service]` and both apps drop `TLS_HOSTS`. Our own TLS path (`backend/src/tls/`) stays, switched off, as a tested fallback. **Fly setup** input `dedicated_ipv4` becomes `ipv4` = keep / dedicated / shared.
 
 ### Security

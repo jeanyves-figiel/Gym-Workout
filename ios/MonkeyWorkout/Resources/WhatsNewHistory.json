@@ -1,6 +1,19 @@
 {
   "releases": [
     {
+      "id": "2026-11-29.1",
+      "build": 116,
+      "date": "2026-11-29",
+      "items": [
+        {
+          "symbol": "cloud.snow.fill",
+          "tint": "stretch",
+          "title": "Weather on your ski days",
+          "body": "Each ski day now shows the weather and fresh snow, from Apple Weather."
+        }
+      ]
+    },
+    {
       "id": "2026-11-28.2",
       "build": 115,
       "date": "2026-11-28",
