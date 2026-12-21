@@ -58,6 +58,7 @@ struct SportLiveView: View {
                 }
                 if live.trail.count >= 4 {
                     SportLiveMap(flat: live.trail, pistes: pisteOn ? pistes : nil)
+                        .equatable()
                         .frame(height: 220)
                         .overlay(alignment: .topTrailing) {
                             if let sport = Sport(rawValue: live.sport), sport.trailKind != nil {
@@ -127,7 +128,8 @@ struct SportLiveView: View {
 }
 
 /// The Watch's breadcrumb on Apple Maps (terrain), the current spot as a dot; the resort's pistes under it when on.
-struct SportLiveMap: View {
+/// Redrawn only when the trail or the pistes change, not at every heart-rate or speed update (#1179).
+struct SportLiveMap: View, Equatable {
     /// lat, lon pairs.
     let flat: [Double]
     var pistes: PisteMap?
@@ -135,6 +137,11 @@ struct SportLiveMap: View {
     var fullScreen = false
     @State private var expanded = false
     @Environment(\.dismiss) private var dismiss
+
+    nonisolated static func == (a: SportLiveMap, b: SportLiveMap) -> Bool {
+        a.flat == b.flat && a.fullScreen == b.fullScreen && a.pistes?.pistes.count == b.pistes?.pistes.count
+            && a.pistes?.lifts.count == b.pistes?.lifts.count
+    }
 
     private var coords: [CLLocationCoordinate2D] {
         stride(from: 0, to: flat.count - 1, by: 2).map { CLLocationCoordinate2D(latitude: flat[$0], longitude: flat[$0 + 1]) }

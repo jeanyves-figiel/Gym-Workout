@@ -70,9 +70,22 @@ final class AutoTrackStore {
         if p.bites {
             new += batch.meals.map { AutoTrack.meal(start: $0.start, end: $0.end, bites: $0.bites, confidence: $0.confidence) }
         }
-        let workouts = (model?.state.history ?? []).filter { $0.startedAt > batch.from.addingTimeInterval(-6 * 3600) }
+        let busy = trainingTimes(since: batch.from.addingTimeInterval(-6 * 3600))
+        add(new.filter { AutoTrack.outside($0, workouts: busy) })
+    }
+
+    /// Workouts done or still running, sport sessions and climbs since then (#1177).
+    private func trainingTimes(since from: Date, now: Date = Date()) -> [DateInterval] {
+        guard let state = model?.state else { return [] }
+        var out = state.history.filter { $0.startedAt > from }
             .map { DateInterval(start: $0.startedAt, duration: TimeInterval(max(60, $0.durationSec))) }
-        add(new.filter { AutoTrack.outside($0, workouts: workouts) })
+        if let w = state.activeWorkout, let start = w.startedAt {
+            // Saved at every set; a workout left paused stops counting half an hour later.
+            out.append(DateInterval(start: start, end: max(start, min(now, w.updatedAt.addingTimeInterval(30 * 60)))))
+        }
+        out += (state.sportLogs ?? []).filter { $0.start > from }.map { DateInterval(start: $0.start, end: max($0.start, $0.end)) }
+        out += (state.climbs ?? []).filter { $0.start > from }.map { DateInterval(start: $0.start, duration: TimeInterval(max(1, $0.minutes) * 60)) }
+        return out
     }
 
     func add(_ new: [AutoEvent]) {
@@ -83,8 +96,9 @@ final class AutoTrackStore {
         syncWater()
     }
 
-    /// Fuel counts glasses: add the whole glasses the auto water is worth, per day, once.
-    private func syncWater() {
+    /// Fuel counts glasses: add the whole glasses the auto water is worth, per day, once. `takeBack`: the member undid
+    /// some, the only time glasses are taken out (#1177).
+    private func syncWater(takeBack: Bool = false) {
         let fuel = FuelStore.shared
         let glassMl = fuel.prefs.glassMl
         let days = Set(saved.events.filter { $0.kind == .water }.map { cal.startOfDay(for: $0.start) })
@@ -95,7 +109,8 @@ final class AutoTrackStore {
             let have = s.glasses[key] ?? 0
             if want > have {
                 fuel.addGlasses(want - have, on: day)
-            } else if want < have, let plan = fuel.planFor?(day) {
+            } else if want < have {
+                guard takeBack, let plan = fuel.planFor?(day) else { continue }
                 fuel.update(day, plan: plan) { $0.glasses = max(0, $0.glasses - (have - want)) }
             }
             s.glasses[key] = want
@@ -119,7 +134,7 @@ final class AutoTrackStore {
         guard let i = s.events.firstIndex(where: { $0.id == id }) else { return }
         s.events[i].state = state
         save(s)
-        if s.events[i].kind == .water { syncWater() }
+        if s.events[i].kind == .water { syncWater(takeBack: true) }
     }
 
     // MARK: Photo inbox

@@ -29,6 +29,34 @@ import Testing
         #expect(log.eatenGrams(plan).protein <= plan.protein / 2 + 1)
     }
 
+    @Test func undoKeepsWhatWasLoggedSince() throws { // #1175
+        let slot = try #require(plan.slots.first)
+        let other = try #require(plan.slots.last)
+        var log = FuelDayLog(glasses: 2)
+        log.log([FoodServing(foodId: "coffee")], at: slot)
+        // Coach adds water: only those glasses go.
+        var before = log
+        log.glasses += 3
+        var after = log
+        log.glasses += 1
+        log.log([FoodServing(foodId: "cornflakes")], at: other)
+        log.undo(from: before, to: after)
+        #expect(log.glasses == 3 && log.foods(at: other.id) != nil && log.foods(at: slot.id) != nil)
+        // Coach adds food to a meal, more is logged there afterwards.
+        before = log
+        log.log([FoodServing(foodId: "banana"), FoodServing(foodId: "coffee")], at: slot)
+        after = log
+        log.log([FoodServing(foodId: "milk")], at: slot)
+        log.undo(from: before, to: after)
+        #expect(log.foods(at: slot.id)?.items == [FoodServing(foodId: "coffee"), FoodServing(foodId: "milk")])
+        // Nothing since: exactly as before.
+        before = log
+        log.log([FoodServing(foodId: "banana")], at: other)
+        after = log
+        log.undo(from: before, to: after)
+        #expect(log == before)
+    }
+
     @Test func breakfastFoodsCountAndStack() throws {
         let breakfast = try #require(plan.slots.first { $0.kind == .breakfast })
         var log = FuelDayLog()

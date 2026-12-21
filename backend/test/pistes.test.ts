@@ -12,6 +12,7 @@ let app: FastifyInstance;
 let mailer: ConsoleMailer;
 let asked: { url: string; body: string }[];
 let fail = false;
+let partial: unknown;
 
 const overpass = {
   elements: [
@@ -29,6 +30,7 @@ beforeEach(() => {
   mailer = new ConsoleMailer(() => {});
   asked = [];
   fail = false;
+  partial = undefined;
   app = buildApp({
     config: loadConfig({ NODE_ENV: 'test', AUTH_RATE_LIMIT_PER_MIN: '1000' }),
     db: openDb(':memory:'),
@@ -38,7 +40,7 @@ beforeEach(() => {
     },
     fetch: (async (url: string, init?: RequestInit) => {
       asked.push({ url: String(url), body: String(init?.body ?? '') });
-      return fail ? new Response('busy', { status: 429 }) : new Response(JSON.stringify(overpass), { status: 200 });
+      return fail ? new Response('busy', { status: 429 }) : new Response(JSON.stringify(partial ?? overpass), { status: 200 });
     }) as typeof fetch,
   });
 });
@@ -112,6 +114,19 @@ describe('piste map (#1132)', () => {
     const wide = await pistes(t, 's=46.51&w=7.91&n=46.53&e=8.05');
     expect(asked).toHaveLength(2);
     expect((wide.json() as { pistes: unknown[] }).pistes).toHaveLength(2);
+  });
+
+  it('never keeps an unfinished answer (#1181)', async () => {
+    const t = await signUp('ski3@example.com');
+    const q = 's=46.51&w=7.91&n=46.53&e=7.95';
+    partial = { elements: [], remark: 'runtime error: Query timed out in "query" at line 1 after 26 seconds.' };
+    expect((await pistes(t, q)).statusCode).toBe(502);
+    partial = 'not json for us';
+    expect((await pistes(t, q)).statusCode).toBe(502);
+    partial = undefined;
+    const ok = await pistes(t, q);
+    expect((ok.json() as { pistes: unknown[] }).pistes).toHaveLength(2);
+    expect(asked).toHaveLength(3);
   });
 
   it('refuses a region or a bad box, and says when the map is down', async () => {

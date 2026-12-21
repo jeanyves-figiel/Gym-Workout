@@ -20,6 +20,20 @@ import Testing
         ],
         lifts: [.init(name: "Alpha", kind: "gondola", pts: [46.50, 7.902, 46.52, 7.902])])
 
+    @Test func longRoutesAskTileByTile() { // #1181
+        func track(_ to: Double) -> SportTrack {
+            SportTrack(points: (0...100).map { i in
+                SportTrack.Point(lat: 46.55 + to * Double(i) / 100, lon: 7.95 + to * Double(i) / 100, alt: 0, speed: 0, time: Date(timeIntervalSince1970: Double(i)))
+            })
+        }
+        #expect(PisteMap.boxes(track(0.01)).count == 1)
+        let long = PisteMap.boxes(track(0.4))
+        #expect((5...13).contains(long.count))
+        #expect(long.allSatisfy { ($0.s / 0.1).rounded(.down) == ($0.n / 0.1).rounded(.down) && ($0.w / 0.1).rounded(.down) == ($0.e / 0.1).rounded(.down) })
+        #expect(PisteMap.boxes(track(3)).isEmpty)
+        #expect(PisteMap.boxes(SportTrack(points: [])).isEmpty)
+    }
+
     @Test func runFollowsItsPiste() {
         // 15 m east of the red, 370 m west of the black.
         let track = SportTrack(points: points(46.52, lon: 7.9002, count: 30, alt0: 2400, drop: 10))

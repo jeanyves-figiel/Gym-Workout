@@ -41,6 +41,22 @@ public struct MeasurementSay: Equatable, Sendable {
         "log", "enter", "record", "save", "add", "note", "track", "measurement", "measurements", "today", "now", "morning",
         "enregistre", "ajoute", "mesure", "mesures", "aujourd", "maintenant",
     ]
+    /// The only words allowed between a body part (or "weight") and its number: "waist is now 82", "chest workout 45" isn't one (#1175).
+    private static let linkWords: Set<String> = [
+        "is", "was", "now", "at", "of", "today", "this", "morning", "to", "went", "down", "up", "dropped", "measures", "measured",
+        "circumference", "size", "currently", "about", "body", "left", "right", "fat",
+        "est", "a", "de", "du", "maintenant", "ce", "matin", "aujourd", "hui", "fait", "gauche", "droit", "droite", "masse",
+    ]
+    /// What may follow a number that has no unit; anything else ("45 minutes", "10 days", "7 out of 10") makes it another number.
+    private static let endWords: Set<String> = [
+        "", "and", "et", "today", "now", "this", "morning", "please", "left", "right", "aujourd", "maintenant", "ce", "gauche", "droit", "droite",
+        "body", "fat", "bf", "graisse", "upper", "avant",
+    ]
+    /// Said about another day: Coach asks, today's entry stays.
+    private static let pastWords: Set<String> = ["ago", "last", "yesterday", "before", "used", "hier", "dernier", "derniere"]
+    private static let cmUnits: Set<String> = ["cm", "cms", "centimeter", "centimeters", "centimetre", "centimetres"]
+    private static let inchUnits: Set<String> = ["inch", "inches", "pouce", "pouces"]
+    private static let massUnits: Set<String> = ["kg", "kgs", "kilo", "kilos", "lb", "lbs", "pound", "pounds", "livres"]
 
     /// What the member said, or nil when it holds no measurement or asks a question about one.
     public static func parse(_ text: String) -> MeasurementSay? {
@@ -48,12 +64,14 @@ public struct MeasurementSay: Equatable, Sendable {
         if folded.contains("?") { return nil }
         let tokens = tokenize(folded)
         guard let first = tokens.first, !questionWords.contains(first),
-              !tokens.contains(where: { liftWords.contains($0) }) else { return nil }
+              !tokens.contains(where: { liftWords.contains($0) || pastWords.contains($0) }) else { return nil }
         let logging = tokens.contains { logWords.contains($0) }
         var out = MeasurementSay()
         var metric: Metric?
         var side: LimbSide?
         var since = 0
+        /// Only link words so far between the body part and here.
+        var linked = false
         var i = 0
         while i < tokens.count {
             let t = tokens[i]
@@ -61,29 +79,51 @@ public struct MeasurementSay: Equatable, Sendable {
             if t == "left" || t == "gauche" { side = .left }
             else if t == "right" || t == "droit" || t == "droite" { side = .right }
             else if t == "fat" || t == "bf" || t == "graisse" || (t == "body" && next == "fat") {
-                metric = .fat; since = 0
+                metric = .fat; since = 0; linked = true
             } else if t == "upper", next == "arm" {
-                metric = .girth(.upperArm); since = 0; i += 1
+                metric = .girth(.upperArm); since = 0; linked = true; i += 1
             } else if t == "avant", next == "bras" {
-                metric = .girth(.forearm); since = 0; i += 1
+                metric = .girth(.forearm); since = 0; linked = true; i += 1
             } else if let site = siteWords[t] {
-                metric = .girth(site); since = 0
+                metric = .girth(site); since = 0; linked = true
             } else if weightWords.contains(t), metric == nil || metric == .weight {
-                metric = .weight; since = 0
+                metric = .weight; since = 0; linked = true
             } else if let n = Double(t.replacingOccurrences(of: ",", with: ".")) {
                 let unit = next
                 // "Log 66 kg" with no word for it is the body weight; "15% body fat" names it after the number.
                 let after = i + 2 < tokens.count ? tokens[i + 2] : ""
-                let m: Metric? = metric
-                    ?? (unit == "%" && ["body", "fat", "bf", "graisse"].contains(after) ? .fat : nil)
-                    ?? (logging && ["kg", "kilo", "kilos", "lb", "lbs", "pounds"].contains(unit) ? .weight : nil)
-                if let m, out.set(m, n, unit: unit, side: side) { metric = nil; side = nil }
+                if metric == nil, cmUnits.contains(unit) || inchUnits.contains(unit) { return nil } // "82 cm waist": Coach reads it
+                let m: Metric? = metric.flatMap { fits($0, unit: unit, after: after, linked: linked) ? $0 : nil }
+                    ?? (metric == nil && unit == "%" && ["body", "fat", "bf", "graisse"].contains(after) ? .fat : nil)
+                    ?? (metric == nil && logging && massUnits.contains(unit) && onlyLogs(tokens) ? .weight : nil)
+                if let m, out.set(m, n, unit: unit, side: side) { metric = nil; side = nil } else { linked = false }
+            } else if !linkWords.contains(t) {
+                linked = false
             }
             since += 1
             if since > 6 { metric = nil }
             i += 1
         }
         return out.isEmpty ? nil : out
+    }
+
+    /// The number belongs to the body part: its own unit, or none with nothing else said around it.
+    private static func fits(_ m: Metric, unit: String, after: String, linked: Bool) -> Bool {
+        let bare = linked && (endWords.contains(unit) || siteWords[unit] != nil || weightWords.contains(unit))
+        return switch m {
+        case .weight: bare || (linked && massUnits.contains(unit))
+        case .fat: bare || unit == "%"
+        // "32 in" is inches, "at 10 in the morning" isn't.
+        case .girth: bare || cmUnits.contains(unit) || inchUnits.contains(unit) || (unit == "in" && linked && (endWords.contains(after) || siteWords[after] != nil))
+        }
+    }
+
+    /// "Log 66 kg", "I'm 145 pounds today": nothing in it but the number, its unit and log words.
+    private static func onlyLogs(_ tokens: [String]) -> Bool {
+        tokens.allSatisfy { t in
+            t.first?.isNumber == true || logWords.contains(t) || linkWords.contains(t) || massUnits.contains(t)
+                || ["i", "m", "my", "me", "please", "je", "mon", "ma"].contains(t)
+        }
     }
 
     private mutating func set(_ m: Metric, _ n: Double, unit: String, side: LimbSide?) -> Bool {
@@ -96,7 +136,7 @@ public struct MeasurementSay: Equatable, Sendable {
             guard BodyMeasurement.bodyFatRange.contains(n) else { return false }
             bodyFatPct = (n * 10).rounded() / 10
         case let .girth(site):
-            let cm = ["in", "inch", "inches", "pouces"].contains(unit) ? n * 2.54 : n
+            let cm = (unit == "in" || Self.inchUnits.contains(unit)) ? n * 2.54 : n
             guard BodyMeasurement.girthRange.contains(cm) else { return false }
             girthsCm[BodyMeasurement.key(site, site.bilateral ? side : nil)] = (cm * 10).rounded() / 10
         }

@@ -19,11 +19,14 @@ const TILE = 0.1;
 /** Biggest box served: a resort, not a region (2 × 2 tiles of about 11 km). */
 const MAX_TILES = 4;
 const TTL_MS = 7 * 24 * 3600 * 1000;
-const CACHE_MAX = 300;
+/** Cached tiles are kept as JSON up to this many characters in all (#1181): the server has 256 MB. */
+const CACHE_CHARS = 16_000_000;
+/** An area with nothing on it may be Overpass's data lagging: asked again after a day. */
+const EMPTY_TTL_MS = 24 * 3600 * 1000;
 
 export type PisteLine = { name?: string; ref?: string; difficulty?: string; pts: number[] };
 export type LiftLine = { name?: string; kind: string; pts: number[] };
-type Tile = { pistes: PisteLine[]; lifts: LiftLine[]; at: number };
+type Tile = { pistes: PisteLine[]; lifts: LiftLine[] };
 
 const query = z.object({
   s: z.coerce.number().min(-90).max(90),
@@ -89,13 +92,24 @@ export const parseOverpass = (json: unknown, kind: TrailKind = 'downhill'): { pi
   return { pistes, lifts };
 };
 
-export const pisteRoutes = (r: FastifyInstance, fetch: Fetch, now: () => Date = () => new Date()) => {
-  const cache = new Map<string, Tile>();
+/** A whole answer: Overpass sends 200 with a `remark` and missing elements when it ran out of time or memory. */
+export const isComplete = (json: unknown): boolean => {
+  const j = json as { elements?: unknown; remark?: unknown } | null;
+  return !!j && Array.isArray(j.elements) && !(typeof j.remark === 'string' && /error|timed out|out of memory/i.test(j.remark));
+};
+
+export const pisteRoutes = (r: FastifyInstance, fetch: Fetch, now: () => Date = () => new Date(), cacheChars = CACHE_CHARS) => {
+  const cache = new Map<string, { json: string; empty: boolean; at: number }>();
+  let chars = 0;
+  const drop = (key: string) => {
+    chars -= cache.get(key)?.json.length ?? 0;
+    cache.delete(key);
+  };
 
   const tile = async (lat: number, lon: number, kind: TrailKind): Promise<Tile> => {
     const key = `${kind}:${lat.toFixed(1)},${lon.toFixed(1)}`;
     const hit = cache.get(key);
-    if (hit && now().getTime() - hit.at < TTL_MS) return hit;
+    if (hit && now().getTime() - hit.at < (hit.empty ? EMPTY_TTL_MS : TTL_MS)) return JSON.parse(hit.json) as Tile;
     const box = `${lat.toFixed(1)},${lon.toFixed(1)},${(lat + TILE).toFixed(1)},${(lon + TILE).toFixed(1)}`;
     const q = `[out:json][timeout:25];(${FILTERS[kind].map((f) => `${f}(${box});`).join('')});out geom tags;`;
     let res: Response;
@@ -110,10 +124,14 @@ export const pisteRoutes = (r: FastifyInstance, fetch: Fetch, now: () => Date = 
       throw new ApiError(502, 'map_unavailable', 'The piste map could not be loaded. Try again later.');
     }
     if (!res.ok) throw new ApiError(502, 'map_unavailable', 'The piste map could not be loaded. Try again later.');
-    const t: Tile = { ...parseOverpass(await res.json().catch(() => null), kind), at: now().getTime() };
-    cache.delete(key);
-    cache.set(key, t);
-    while (cache.size > CACHE_MAX) cache.delete(cache.keys().next().value as string);
+    const answer: unknown = await res.json().catch(() => null);
+    if (!isComplete(answer)) throw new ApiError(502, 'map_unavailable', 'The piste map could not be loaded. Try again later.');
+    const t: Tile = parseOverpass(answer, kind);
+    const json = JSON.stringify(t);
+    drop(key);
+    cache.set(key, { json, empty: !t.pistes.length && !t.lifts.length, at: now().getTime() });
+    chars += json.length;
+    while (chars > cacheChars) drop(cache.keys().next().value as string);
     return t;
   };
 

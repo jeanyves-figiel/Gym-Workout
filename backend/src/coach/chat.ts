@@ -123,6 +123,8 @@ export interface CoachDo {
   on: boolean | null;
   /** voice: whenTalking, always or never. */
   value: (typeof DO_VOICE)[number] | null;
+  /** drinks (#1175): true when they had them last night, so the app logs them there and not now. */
+  lastNight?: boolean;
 }
 
 export interface CoachAnswer {
@@ -174,9 +176,9 @@ Answering questions (#412):
   - water: they drank water ("had 2 glasses") → glasses 1 to 10.
   - food: they ate or drank something to log ("had oats and a banana for breakfast") → foods in their words, meal when they say it.
   - supplement: they took a supplement of their stack ("took my creatine", "had my whey shake") → foods = the supplement's name. The app ticks today's dose in Fuel.
-  - drinks: they had alcohol ("8 beers last night", "a few glasses of wine") → glasses = how many (1 to 20), foods = the drink in one word. Stays on their phone. Kind and non-judgemental, never lecture: say it's logged, then help them bounce back (water, a salty protein breakfast, an easy day). No workout within 12 hours of drinking and no PR tries the day after; offer "move" or "skip" for today's heavy workout. Planning a big week ("I'm on holiday, drinking a lot this week") → suggest a Good times week in the Calendar (action "calendar"). Many heavy weeks or worry about drinking → kindly suggest a doctor or a helpline, no diagnosis.
+  - drinks: they had alcohol ("8 beers last night", "a few glasses of wine") → glasses = how many (1 to 20), foods = the drink in one word, lastNight true when it was last night or yesterday evening. Stays on their phone. Kind and non-judgemental, never lecture: say it's logged, then help them bounce back (water, a salty protein breakfast, an easy day). No workout within 12 hours of drinking and no PR tries the day after; offer "move" or "skip" for today's heavy workout. Planning a big week ("I'm on holiday, drinking a lot this week") → suggest a Good times week in the Calendar (action "calendar"). Many heavy weeks or worry about drinking → kindly suggest a doctor or a helpline, no diagnosis.
   - mood: they say how they feel today ("feeling great", "drained") → mood 1 drained, 2 meh, 3 good, 4 great, 5 amazing.
-  - move: move today's workout to another day ("move it to Saturday", "do it tomorrow") → weekday 1 Monday to 7 Sunday, using "Today is" below. Never a day before today.
+  - move: move today's workout to another day ("move it to Saturday", "do it tomorrow") → weekday 1 Monday to 7 Sunday, using "Today is" below. Only a later day of this week (weeks run Monday to Sunday). On Sunday, or for a day of next week, leave it out: say this week ends today and offer to skip instead.
   - skip: skip today's workout ("skip today", "not training today").
   - swap: replace one exercise of today's workout ("swap squats for leg press") → from = exact name from "Today's exercises", to = the exercise they want.
   - done: they did an earlier workout of this week but didn't log it ("I did Tuesday's workout") → weekday of that day, before today. It is logged as planned.
@@ -311,6 +313,7 @@ export const chatSchema = {
           minutes: { type: 'integer' },
           on: { type: 'boolean' },
           value: { type: 'string', enum: [...DO_VOICE] },
+          lastNight: { type: 'boolean' },
         },
         // Optional, not nullable (#1060): the API allows at most 16 union-typed parameters per schema.
         required: ['kind'],
@@ -422,7 +425,7 @@ export const cleanDo = (list: CoachDo[] | null | undefined, context: ChatContext
       }
       case 'drinks': {
         const glasses = int(d.glasses, 1, 20);
-        if (glasses) c = { ...none, kind: 'drinks', glasses, foods: text(d.foods, 30) };
+        if (glasses) c = { ...none, kind: 'drinks', glasses, foods: text(d.foods, 30), ...(d.lastNight === true ? { lastNight: true } : {}) };
         break;
       }
       case 'food': {
@@ -442,7 +445,8 @@ export const cleanDo = (list: CoachDo[] | null | undefined, context: ChatContext
       }
       case 'move': {
         const weekday = int(d.weekday, 1, 7);
-        if (weekday && (!today || (weekday > today))) c = { ...none, kind: 'move', weekday };
+        // On Sunday no later day is left: pass it on, the app says it can't (#1175) instead of nothing happening.
+        if (weekday && (!today || weekday > today || (today === 7 && weekday < 7))) c = { ...none, kind: 'move', weekday };
         break;
       }
       case 'skip':

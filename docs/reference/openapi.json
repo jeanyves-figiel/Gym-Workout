@@ -4205,7 +4205,7 @@
           "Fuel with a partner (#1014)"
         ],
         "summary": "{itemIds[≤500], bought} → {bought}",
-        "description": "Errors / limits: 404 no_household",
+        "description": "Errors / limits: 400 too_many_items (over 2000 ticked); 404 no_household",
         "security": [
           {
             "bearer": []
@@ -4670,7 +4670,7 @@
         "tags": [
           "Coach (AI and voices)"
         ],
-        "summary": "{turns[1–30]{role member|coach, text}, context{goal, level, sessionMinutes, equipment, readiness, todayPlanned, method, screen, focus, pronouns, callName, memory, exercises[≤400 names], todayExercises[≤40 names], weekday 1–7 (#999), training[≤32 lines ≤160 chars: the member's week plan, Fuel today, recent workouts, lift trends, body weight; sleep / HRV / resting HR / Mind only with week-review consent, #1010]}, photo?} (photo: base64 JPEG ≤1.5 MB, sent with the last message: a machine #856, or anything from any screen #1064; passed to the model once, never stored) → {reply, workout?, action?, suggestions, exercises, protect?{area neck|shoulder|elbow|wrist|lower-back|hip|knee|ankle, side left|right|both, level mild|loaded|sharp, seeDoctor} (#870 train around pain), measurement?{weightKg, bodyFatPct, girths[{site neck|shoulders|chest|waist|hips|upperArm|forearm|thigh|calf, side left|right|none, cm}]} (#1000 log body measurements; the app saves them on today's entry with Undo), doActions[≤5]{kind water|food|mood|move|skip|swap|done|reminder|voice|supplement|drinks, glasses 1–10 (drinks: 1–20, #1039), foods (food words, supplement name, or drink word), meal breakfast|lunch|dinner|snack, mood 1–5, weekday 1–7 (move: later than today, done: earlier), from (one of todayExercises), to, minutes 0–1439, on, value whenTalking|always|never} (#999 Coach can act: allowlist only, other fields null), remainingToday} (exercises: ≤4 names from context.exercises, screens freestyle and picker #934, or with a photo from any screen #1064)",
+        "summary": "{turns[1–30]{role member|coach, text}, context{goal, level, sessionMinutes, equipment, readiness, todayPlanned, method, screen, focus, pronouns, callName, memory, exercises[≤400 names], todayExercises[≤40 names], weekday 1–7 (#999), training[≤32 lines ≤160 chars: the member's week plan, Fuel today, recent workouts, lift trends, body weight; sleep / HRV / resting HR / Mind only with week-review consent, #1010]}, photo?} (photo: base64 JPEG ≤1.5 MB, sent with the last message: a machine #856, or anything from any screen #1064; passed to the model once, never stored) → {reply, workout?, action?, suggestions, exercises, protect?{area neck|shoulder|elbow|wrist|lower-back|hip|knee|ankle, side left|right|both, level mild|loaded|sharp, seeDoctor} (#870 train around pain), measurement?{weightKg, bodyFatPct, girths[{site neck|shoulders|chest|waist|hips|upperArm|forearm|thigh|calf, side left|right|none, cm}]} (#1000 log body measurements; the app saves them on today's entry with Undo), doActions[≤5]{kind water|food|mood|move|skip|swap|done|reminder|voice|supplement|drinks, glasses 1–10 (drinks: 1–20, #1039), foods (food words, supplement name, or drink word), meal breakfast|lunch|dinner|snack, mood 1–5, weekday 1–7 (move: later than today, done: earlier), from (one of todayExercises), to, minutes 0–1439, on, value whenTalking|always|never, lastNight? (drinks, #1175)} (#999 Coach can act: allowlist only, other fields null), remainingToday} (exercises: ≤4 names from context.exercises, screens freestyle and picker #934, or with a photo from any screen #1064)",
         "description": "Errors / limits: 400 bad_photo; 402 pro_required; 429 daily_limit, busy; 502 coach_failed; 503 coach_unavailable",
         "security": [
           {
@@ -4826,7 +4826,7 @@
         "tags": [
           "Coach (AI and voices)"
         ],
-        "summary": "{frames[1–6] (base64 JPEG ≤ 400 KB each), catalog[≤150]{id, label}} → {frames[[{id, count}]], remainingToday} walk & film scan (#1171): per frame the equipment seen and how many; one batch = one scan off the gym-scan daily count",
+        "summary": "{walkId? (UUID, one per walk), frames[1–6] (base64 JPEG ≤ 400 KB each), catalog[≤150]{id, label}} → {frames[[{id, count}]], remainingToday} walk & film scan (#1171): per frame the equipment seen and how many; 4 batches of one walkId = one scan off the gym-scan daily count (#1180; without walkId one each)",
         "description": "Errors / limits: as gym scan",
         "security": [
           {

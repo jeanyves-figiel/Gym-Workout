@@ -35,13 +35,22 @@ final class GymWalkRecorder {
     var found: [Equipment] = []
     var stopped = false
 
+    /// Frames that could not be read: the review says parts may be missing.
+    private(set) var missed = 0
+
+    private let walkId = UUID()
+    private var failures = 0
     private var queue: [Frame] = []
     private var last: Frame?
     private var lastAt = Date.distantPast
     private let model: AppModel
 
     /// Frames sent per scan call.
-    static let batch = 4
+    static let batch = 6
+    /// Failed calls in a row before frames are given up.
+    static let tries = 3
+    /// Frames kept while the server can't be reached (about 20 MB).
+    static let maxQueue = 90
     /// A new frame once the phone moved this far or turned this much.
     static let stepM = 1.5
     static let turn = 0.6
@@ -53,6 +62,10 @@ final class GymWalkRecorder {
         here = (x, z, heading)
         walk.begin(x: x, z: z)
         guard !stopped, Date().timeIntervalSince(lastAt) > 1 else { return }
+        guard queue.count < Self.maxQueue else {
+            notice = "No connection for a while. Stop here, or wait until it's back."
+            return
+        }
         if let l = last {
             let moved = WalkScan.dist(l.x, l.z, x, z)
             var turned = abs(heading - l.heading).truncatingRemainder(dividingBy: 2 * .pi)
@@ -67,31 +80,56 @@ final class GymWalkRecorder {
         if queue.count >= Self.batch { send() }
     }
 
-    /// Sends what's queued (one call at a time).
+    /// Sends what's queued (one call at a time). Frames leave the queue once they're read, so a failed call is tried
+    /// again (#1180); after `tries` failures in a row they are given up only when the server can't read them or the
+    /// walk is over, and `missed` says so.
     func send() {
         guard !reading, !queue.isEmpty else { return }
         let frames = Array(queue.prefix(Self.batch))
-        queue.removeFirst(frames.count)
         reading = true
         Task {
-            defer {
-                reading = false
-                if queue.count >= Self.batch || (stopped && !queue.isEmpty) { send() }
-            }
+            var wait = 0.0
             do {
-                let seen = try await model.scanGymWalk(frames: frames.map(\.jpeg))
+                let seen = try await model.scanGymWalk(frames: frames.map(\.jpeg), walkId: walkId)
                 for (f, items) in zip(frames, seen) {
                     walk.add(items, x: f.x, z: f.z, heading: f.heading)
                     for (e, _) in items where !found.contains(e) { found.append(e) }
                 }
+                queue.removeFirst(frames.count)
+                failures = 0
                 notice = nil
             } catch APIError.server(_, let code, let message) {
                 notice = message
-                if code == "daily_limit" || code == "pro_required" || code == "verification_required" { stopped = true; queue = [] }
+                if ["daily_limit", "pro_required", "verification_required"].contains(code) {
+                    stopped = true
+                    giveUp(queue.count)
+                } else {
+                    wait = failed(frames.count, drop: true)
+                }
             } catch {
                 notice = "Couldn't reach the server. Keep walking, we'll try again."
+                wait = failed(queue.count, drop: stopped)
             }
+            if wait > 0 { try? await Task.sleep(for: .seconds(wait)) }
+            reading = false
+            if queue.count >= Self.batch || (stopped && !queue.isEmpty) { send() }
         }
+    }
+
+    /// Seconds to wait before the next try; gives `n` frames up after `tries` in a row when `drop`.
+    private func failed(_ n: Int, drop: Bool) -> Double {
+        failures += 1
+        if failures >= Self.tries, drop {
+            giveUp(n)
+            return 0
+        }
+        return min(8, Double(failures) * 2)
+    }
+
+    private func giveUp(_ n: Int) {
+        missed += n
+        queue.removeFirst(min(n, queue.count))
+        failures = 0
     }
 
     /// Done once every queued frame has been read.
@@ -126,7 +164,7 @@ struct GymWalkScanView: View {
     var body: some View {
         Group {
             if let review, let recorder {
-                GymWalkReview(layout: review, found: recorder.found) { onDone(review, recorder.found) } onAgain: {
+                GymWalkReview(layout: review, found: recorder.found, missed: recorder.missed) { onDone(review, recorder.found) } onAgain: {
                     self.review = nil
                     self.recorder = GymWalkRecorder(model: model)
                     finish = false
@@ -209,6 +247,16 @@ struct GymWalkScanView: View {
             guard ready else { return }
             review = r.walk.layout(room: room, base: base)
         }
+        // Filming without touching the screen: no auto-lock (#1180).
+        .onAppear { UIApplication.shared.isIdleTimerDisabled = true }
+        .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
+        // The room scan has 20 s to finish; then the plan goes on without its walls (#1180).
+        .task(id: finish) {
+            guard finish, RoomScan.supported else { return }
+            try? await Task.sleep(for: .seconds(20))
+            guard !Task.isCancelled else { return }
+            roomDone = true
+        }
     }
 }
 
@@ -284,6 +332,7 @@ struct GymWalkMiniMap: View {
 struct GymWalkReview: View {
     let layout: GymLayout
     let found: [Equipment]
+    var missed = 0
     let onSave: () -> Void
     let onAgain: () -> Void
     let onCancel: () -> Void
@@ -294,6 +343,10 @@ struct GymWalkReview: View {
                 VStack(spacing: 12) {
                     GymMiniMap(layout: layout, labels: true)
                         .frame(maxWidth: 420)
+                    if missed > 0 {
+                        Label("Part of the walk couldn't be read. Some machines may be missing.", systemImage: "exclamationmark.circle.fill")
+                            .font(.footnote.weight(.bold)).foregroundStyle(.yellow)
+                    }
                     if let m = layout.sizeM {
                         tile("Room", "Walls and entrance", "\(Int(m.x.rounded()))×\(Int(m.y.rounded())) m", "ruler.fill",
                              [Color(hex: 0x00C6FF), Color(hex: 0x0072FF)])
@@ -413,6 +466,8 @@ private struct GymWalkCamera: UIViewRepresentable {
         var timer: Timer?
         var stopped = false
         private let ci = CIContext()
+        private var lastFrame: TimeInterval = 0
+        private var lastGood = Date()
 
         init(recorder: GymWalkRecorder, onRoom: @escaping (WalkScan.Room?) -> Void) {
             self.recorder = recorder
@@ -429,7 +484,13 @@ private struct GymWalkCamera: UIViewRepresentable {
         }
 
         @MainActor private func poll() {
-            guard let frame = session?.currentFrame, case .normal = frame.camera.trackingState else { return }
+            guard let frame = session?.currentFrame, frame.timestamp != lastFrame, case .normal = frame.camera.trackingState else {
+                // The room scan can end by itself in a big gym, or the camera gets covered: say so (#1180).
+                if Date().timeIntervalSince(lastGood) > 6 { recorder.notice = "The camera isn't following. Move slowly, or stop and review." }
+                return
+            }
+            lastFrame = frame.timestamp
+            lastGood = Date()
             let t = frame.camera.transform
             let pos = t.columns.3, fwd = -t.columns.2
             let heading = Double(atan2(fwd.z, fwd.x))

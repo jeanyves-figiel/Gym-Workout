@@ -5,6 +5,19 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed
+- **Coach chat** (#1175): only real measurements are logged on the spot ("Chest workout 45 minutes" or "my shoulder hurts since 10 days" go to Coach); Undo takes back only what Coach added, later food, water and moves stay; "8 beers last night" is logged last night, not now; on Sunday "move it to tomorrow" says the week ends instead of nothing.
+- **Fuel with a partner** (#1176): the inviter's plan starts the household, never the partner's who accepts; plan changes and shop ticks made offline are kept over a refresh or relaunch and sent later (`HouseholdSync`); ticked lines capped at 2000 per household.
+- **Automatic water and meals** (#1177): water logged by itself no longer disappears from Fuel after 14 days; sips and bites during the workout in progress, sport sessions and climbs are left out; a meal cut in two by opening the Watch app is one again.
+- **Ski day numbers** (#1178): runs, vertical, distance, top speed and turns come from the whole track on every screen (Train card, day page, season); season days are worked out again once. Live last run counts from the top of the lift. GPS jitter while standing adds no distance; a single GPS speed jump is no top speed.
+- **Watch altitude** (#1179): GPS altitude counts climb, vertical, lifts and runs when Motion access is off or the barometer gives nothing; the iPhone's live view is tried again every minute when out of reach; the live map redraws only when the trail changes.
+- **Walk & film** (#1180): frames of a failed upload are sent again, and the review says when some are missing; four uploads of 6 frames of one walk use one daily scan (`walkId`); the last step ends after 20 s when the room scan doesn't answer; the screen stays on.
+- **Piste and trail maps** (#1181): unfinished OpenStreetMap answers are never cached, empty areas only for a day; long routes load tile by tile (up to 16) and a message says when a map can't load; server cache capped by size.
+- **Account switch** (#1182): ski days, their weather and the AI consent are cleared on sign-out.
+
+### Security
+- `semver` 7.8.6 (GHSA-rfgr-cjwv-66j6) (#1182).
+
 ### Added
 - **Walk & film gym map** (#1171, design A + B): Zone bar and Gym map get **Walk & film**: start at the entrance and film while walking; machines pop on a live mini map where they were filmed, sorted into category tiles (REC timer, machine count). ARKit pose + still frames (every 1.5 m / ~35° turn) in batches of 4 to new `POST /v1/me/gym-walk` (ids + counts per frame, one scan off the gym-scan daily count; Pro). LiDAR iPhones also run RoomPlan in the same walk for real walls and entrance. Review → Save: each machine kept on the plan (`GymLayout.machines`, shared maps accept it) and one zone per category around its machines, none overlapping. Engine `WalkScan` + tests `WalkScanTests`, backend tests in `gymMap.test.ts`. CI: UI tests job timeout 60 → 90 min.
 - **Cost guardrails** (#1168): US$ circuit breaker on all paid AI (Claude + Polly): `AI_DAILY_BUDGET_USD` (prod 25 / staging 5) and `AI_MONTHLY_BUDGET_USD` (300 / 50) from estimated spend in `ai_call_log`; at 100 % paid AI answers "busy" until the next UTC day / month (moderation keeps its own pool). Email alerts to `COST_ALERT_EMAIL` (else legal email) at 50/80/100 % of each budget and 80/100 % of `AI_DAILY_LIMIT`, once per threshold (`cost_alerts` table). Polly recordings priced and logged (feature `voice`), capped by `POLLY_DAILY_CHARS` (300k). Admin **AI usage** shows budget use. Vendor-side caps checklist in `docs/cost-guardrails.md`. Tests `costGuard.test.ts`.

@@ -32,7 +32,8 @@ final class PisteMaps {
     static let consentKey = "pisteMapOK"
 
     private(set) var loading = false
-    private(set) var failed = false
+    /// Why the last map didn't load, for the alert (#1181).
+    private(set) var problem: String?
     private var cache: [String: PisteMap] = [:]
 
     private static func key(_ b: (s: Double, w: Double, n: Double, e: Double), _ kind: String) -> String {
@@ -40,18 +41,28 @@ final class PisteMaps {
         kind + ":" + [b.s, b.w, b.n, b.e].map { String(format: "%.2f", $0) }.joined(separator: ",")
     }
 
-    func load(_ box: (s: Double, w: Double, n: Double, e: Double), kind: String, api: APIClient) async -> PisteMap? {
-        if let hit = cache[Self.key(box, kind)] { return hit }
-        loading = true
-        failed = false
-        defer { loading = false }
-        guard let data = try? await api.pisteMap(south: box.s, west: box.w, north: box.n, east: box.e, kind: kind),
-              let map = try? PisteMap.decode(data) else {
-            failed = true
+    /// The map around a track: one request for a resort, tile by tile for a long route. Parts that didn't load are left
+    /// out and asked again next time.
+    func load(_ track: SportTrack, kind: String, api: APIClient) async -> PisteMap? {
+        problem = nil
+        let boxes = PisteMap.boxes(track)
+        guard !boxes.isEmpty else {
+            problem = "This route is too long for the map layer."
             return nil
         }
-        cache[Self.key(box, kind)] = map
-        return map
+        loading = true
+        defer { loading = false }
+        var parts: [PisteMap] = []
+        for box in boxes {
+            let key = Self.key(box, kind)
+            if let hit = cache[key] { parts.append(hit); continue }
+            guard let data = try? await api.pisteMap(south: box.s, west: box.w, north: box.n, east: box.e, kind: kind),
+                  let map = try? PisteMap.decode(data) else { continue }
+            cache[key] = map
+            parts.append(map)
+        }
+        if parts.isEmpty { problem = "The map layer couldn't be loaded. Try again later." }
+        return PisteMap.merged(parts)
     }
 }
 
@@ -76,18 +87,33 @@ extension PisteMap.Line {
     }
 }
 
+/// One map shape per piste, made once: a live map redraws every few seconds and a resort has hundreds (#1179).
+@MainActor
+enum PisteShapes {
+    private static var made: [PisteMap.Line: MKPolyline] = [:]
+
+    static func line(_ l: PisteMap.Line) -> MKPolyline {
+        if let hit = made[l] { return hit }
+        if made.count > 4000 { made = [:] }
+        let c = l.mapCoordinates
+        let shape = MKPolyline(coordinates: c, count: c.count)
+        made[l] = shape
+        return shape
+    }
+}
+
 /// Pistes and lifts drawn under the day's track (inside a `Map`).
 struct PisteLayer: MapContent {
     let map: PisteMap
 
     var body: some MapContent {
         ForEach(Array(map.pistes.enumerated()), id: \.offset) { _, p in
-            MapPolyline(coordinates: p.mapCoordinates)
+            MapPolyline(PisteShapes.line(p))
                 .stroke(p.tint.opacity(0.75), style: StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round,
                                                                  dash: p.colour == .orange || (p.difficulty?.hasPrefix("T") == true && p.difficulty != "T1") ? [4, 3] : []))
         }
         ForEach(Array(map.lifts.enumerated()), id: \.offset) { _, l in
-            MapPolyline(coordinates: l.mapCoordinates).stroke(Color(hex: 0x333A48), lineWidth: 2)
+            MapPolyline(PisteShapes.line(l)).stroke(Color(hex: 0x333A48), lineWidth: 2)
             if l.name != nil, let mid = l.middle {
                 Annotation("", coordinate: mid) {
                     Text(l.label).font(Theme.label(9)).foregroundStyle(.white).lineLimit(1)
@@ -141,6 +167,7 @@ struct PisteSwitch: ViewModifier {
     @Environment(AppModel.self) private var model
     @AppStorage(PisteMaps.consentKey) private var consent = false
     @State private var asking = false
+    @State private var problem: String?
 
     func body(content: Content) -> some View {
         content
@@ -154,13 +181,19 @@ struct PisteSwitch: ViewModifier {
             } message: {
                 Text("MonkeyWorkout asks OpenStreetMap for the pistes, lifts or trails around this day. Only the area is sent, never your track or your address.")
             }
+            .alert(problem ?? "", isPresented: Binding { problem != nil } set: { if !$0 { problem = nil } }) {
+                Button("OK", role: .cancel) {}
+            }
     }
 
     private func load() {
-        guard let track, let kind, let box = PisteMap.box(track) else { on = false; return }
+        guard let track, let kind, !track.points.isEmpty else { on = false; return }
         Task {
-            map = await PisteMaps.shared.load(box, kind: kind, api: model.api)
-            if map == nil { on = false }
+            map = await PisteMaps.shared.load(track, kind: kind, api: model.api)
+            if map == nil {
+                on = false
+                problem = PisteMaps.shared.problem
+            }
         }
     }
 }

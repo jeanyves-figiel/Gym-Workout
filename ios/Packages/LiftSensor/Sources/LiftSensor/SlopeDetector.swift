@@ -130,7 +130,8 @@ public final class SlopeDetector {
         }
         if phase == .lift {
             if !lifts.isEmpty { lifts[lifts.count - 1].end = since }
-            runTop = alt
+            // Straight off the lift: the drop counts from its top, not from where the descent was confirmed (#1178).
+            runTop = new == .ride ? max(liftTop, alt) : alt
             runLow = alt
             runStart = since
         }

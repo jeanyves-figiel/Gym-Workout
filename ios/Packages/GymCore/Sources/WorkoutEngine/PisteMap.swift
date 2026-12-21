@@ -3,7 +3,7 @@ import Foundation
 /// A ski resort's pistes and lifts from OpenStreetMap (#1132), as `GET /v1/me/pistes` serves them. The ski session map
 /// draws them under the day's track; runs are matched to the piste they followed and lift rides to the lift they took.
 public struct PisteMap: Codable, Equatable, Sendable {
-    public struct Line: Codable, Equatable, Sendable {
+    public struct Line: Codable, Hashable, Sendable {
         public var name: String?
         public var ref: String?
         /// Pistes: novice, easy, intermediate, advanced, expert, freeride, extreme.
@@ -87,6 +87,39 @@ public struct PisteMap: Codable, Equatable, Sendable {
               let w = track.points.map(\.lon).min(), let e = track.points.map(\.lon).max() else { return nil }
         let dLat = 0.0045, dLon = 0.0045 / max(0.2, cos((s + n) / 2 * .pi / 180))
         return (s - dLat, w - dLon, n + dLat, e + dLon)
+    }
+
+    /// Widest area asked for in one go: about 16 map tiles of 11 km.
+    public static let maxTiles = 16
+
+    /// The boxes to ask the server for (#1181): the day's box when it fits one request (2 × 2 tiles of 0.1°), else one
+    /// per tile the track goes through. Empty when that is over `maxTiles`.
+    public static func boxes(_ track: SportTrack) -> [(s: Double, w: Double, n: Double, e: Double)] {
+        guard let b = box(track) else { return [] }
+        func t(_ v: Double) -> Int { Int((v / 0.1).rounded(.down)) }
+        if (t(b.n) - t(b.s) + 1) * (t(b.e) - t(b.w) + 1) <= 4 { return [b] }
+        var seen = Set<[Int]>()
+        var out: [(s: Double, w: Double, n: Double, e: Double)] = []
+        for p in track.points {
+            let dLat = 0.0045, dLon = 0.0045 / max(0.2, cos(p.lat * .pi / 180))
+            for (lat, lon) in [(p.lat - dLat, p.lon - dLon), (p.lat - dLat, p.lon + dLon), (p.lat + dLat, p.lon - dLon), (p.lat + dLat, p.lon + dLon)] {
+                let row = t(lat), col = t(lon)
+                guard seen.insert([row, col]).inserted else { continue }
+                // Just inside the tile, so rounding never asks for its neighbour.
+                out.append((Double(row) * 0.1 + 0.001, Double(col) * 0.1 + 0.001, Double(row) * 0.1 + 0.099, Double(col) * 0.1 + 0.099))
+            }
+        }
+        return out.count <= maxTiles ? out : []
+    }
+
+    /// Several tiles as one map; a line crossing an edge comes back from both and is kept once.
+    public static func merged(_ maps: [PisteMap]) -> PisteMap? {
+        guard var out = maps.first else { return nil }
+        var seen = Set<[Double]>()
+        func once(_ l: Line) -> Bool { seen.insert(Array(l.pts.prefix(4)) + [Double(l.pts.count)]).inserted }
+        out.pistes = maps.flatMap(\.pistes).filter(once)
+        out.lifts = maps.flatMap(\.lifts).filter(once)
+        return out
     }
 
     /// The piste a run followed: the one most of its points lie within `near` metres of (at least half of them).

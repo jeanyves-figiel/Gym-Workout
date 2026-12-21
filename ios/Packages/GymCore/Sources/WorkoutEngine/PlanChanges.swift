@@ -15,6 +15,18 @@ public struct SessionMove: Codable, Hashable, Sendable {
         self.sessionId = sessionId
         self.weekday = max(1, min(7, weekday))
     }
+
+    /// `now` without one change (`before` → `after`), moves made since kept (#1175). A session moved again since keeps
+    /// its newest day.
+    public static func undoing(_ now: [SessionMove], from before: [SessionMove], to after: [SessionMove]) -> [SessionMove] {
+        func same(_ a: SessionMove, _ b: SessionMove) -> Bool { a.weekOf == b.weekOf && a.sessionId == b.sessionId }
+        var out = now
+        for m in after where !before.contains(m) {
+            guard let i = out.firstIndex(of: m) else { continue }
+            if let was = before.first(where: { same($0, m) }) { out[i] = was } else { out.remove(at: i) }
+        }
+        return out
+    }
 }
 
 extension WeekPlan {

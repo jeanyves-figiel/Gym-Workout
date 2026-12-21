@@ -64,6 +64,28 @@ final class AutoTrackTests: XCTestCase {
         XCTAssertTrue(AutoTrack.merge([], new: old, now: at(20), calendar: cal).isEmpty)
     }
 
+    func testOldDaysGoWhole() { // #1177
+        // 14 days ago, one drink in the morning and one in the evening: at noon both are still there.
+        let day = -14.0 * 86400
+        let old = AutoTrack.drinks([AutoTrack.Sip(date: at(8).addingTimeInterval(day), confidence: 0.95),
+                                    AutoTrack.Sip(date: at(18).addingTimeInterval(day), confidence: 0.95)], mlPerSip: 250)
+        let kept = AutoTrack.merge(old.map { var e = $0; e.state = .logged; return e }, new: [], now: at(12), calendar: cal)
+        XCTAssertEqual(AutoTrack.loggedMl(kept, on: at(12).addingTimeInterval(day), calendar: cal), 500)
+        XCTAssertTrue(AutoTrack.merge(kept, new: [], now: at(0).addingTimeInterval(86400), calendar: cal).isEmpty)
+    }
+
+    func testCutMealIsOne() { // #1177
+        let a = AutoTrack.meal(start: at(12, 30), end: at(12, 40), bites: 10, confidence: 0.7)
+        let b = AutoTrack.meal(start: at(12, 43), end: at(12, 55), bites: 8, confidence: 0.9)
+        let c = AutoTrack.meal(start: at(16), end: at(16, 10), bites: 9, confidence: 0.9)
+        var all = AutoTrack.merge([], new: [a, b, c], now: at(20), calendar: cal)
+        XCTAssertEqual(all.count, 2)
+        XCTAssertEqual(all.last?.count, 18)
+        XCTAssertEqual(all.last?.end, b.end)
+        all = AutoTrack.merge(all, new: [b], now: at(20), calendar: cal)
+        XCTAssertEqual(all.last?.count, 18)
+    }
+
     func testWorkoutTimeIsNotDrinking() {
         let e = AutoTrack.drinks([AutoTrack.Sip(date: at(18, 20), confidence: 0.95)], mlPerSip: 30)[0]
         XCTAssertFalse(AutoTrack.outside(e, workouts: [DateInterval(start: at(18), end: at(19))]))

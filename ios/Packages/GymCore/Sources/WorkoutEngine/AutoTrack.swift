@@ -184,14 +184,39 @@ public enum AutoTrack {
             byId[e.id] = e
         }
         var out = Array(byId.values)
+        out = joinMeals(out)
         let photos = out.filter { $0.source == .photo && $0.state != .dismissed }
         out.removeAll { e in
             e.source == .bites && e.state == .pending && photos.contains { p in
                 p.start >= e.start.addingTimeInterval(-30 * 60) && p.start <= e.end.addingTimeInterval(30 * 60)
             }
         }
-        let cutoff = calendar.date(byAdding: .day, value: -keepDays, to: now) ?? now
+        // Whole days (#1177): half a day left would read as less water than was logged.
+        let cutoff = calendar.startOfDay(for: calendar.date(byAdding: .day, value: -keepDays, to: now) ?? now)
         return out.filter { $0.start >= cutoff }.sorted { $0.start > $1.start }
+    }
+
+    /// A meal window that follows one within this gap is the same meal: opening the Watch app cuts a window in two (#1177).
+    public static let mealGap: TimeInterval = 10 * 60
+
+    /// Watch meals still waiting for an answer, joined when one starts right after the other.
+    static func joinMeals(_ events: [AutoEvent]) -> [AutoEvent] {
+        let open = events.filter { $0.source == .bites && $0.state == .pending }.sorted { $0.start < $1.start }
+        guard open.count > 1 else { return events }
+        var joined: [AutoEvent] = []
+        for e in open {
+            if var last = joined.last, e.start.timeIntervalSince(last.end) <= mealGap {
+                // Sent again after it was joined: already counted.
+                if e.end <= last.end { continue }
+                last.end = max(last.end, e.end)
+                last.count = (last.count ?? 0) + (e.count ?? 0)
+                last.confidence = max(last.confidence, e.confidence)
+                joined[joined.count - 1] = last
+            } else {
+                joined.append(e)
+            }
+        }
+        return events.filter { !($0.source == .bites && $0.state == .pending) } + joined
     }
 
     /// Millilitres of water logged by itself on that day.
