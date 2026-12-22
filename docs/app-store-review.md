@@ -82,3 +82,11 @@ AI features send data to Anthropic as a service provider (processing for app fun
 ## Audit 2026-10-30 (#971)
 
 Checked against the App Review Guidelines: privacy policy, labels and manifests, account creation and deletion, Sign in with Apple, HealthKit, camera and AI, subscriptions, UGC moderation and purpose strings. Gaps found: #972 (AI consent), #973 (policy AI section), #974 (camera string), #975 (listing text, widget manifest, age override, this doc). Still by hand: App Privacy labels, age rating override, review demo account (#882).
+
+## Submitting a version from CI
+
+Workflow **App Store listing** (`asc-listing.yml`), input `review` (writes need `apply`):
+
+1. `prepare`, `version` = e.g. `1.3`, `build` = the production build number (`testflight.yml` with `backend=production`, VALID), `whats_new` = App Store text. Creates the version if missing (manual release), sets What's New on every locale, attaches the build and prints the age rating answers (new Apple questions show up there).
+2. Plain listing sync (`review` = none, `apply`) for description, age rating and review info from `ios/AppStore/listing.json`.
+3. `submit`, same `version`: sends it for review. `status` / `cancel` / `release` as before.
