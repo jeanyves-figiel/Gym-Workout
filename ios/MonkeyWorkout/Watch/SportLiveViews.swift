@@ -7,6 +7,9 @@ import WorkoutEngine
 struct SportLiveView: View {
     let live: WSportLive
     @Environment(\.dismiss) private var dismiss
+    /// The 3D map (and its pistes) is let go while the app is in the background, where mirroring keeps it running with
+    /// little memory: a killed app stops following the Watch (#1140).
+    @Environment(\.scenePhase) private var scenePhase
     /// Piste map (#1132, design C): Apple Maps, Pistes on request.
     @State private var pisteOn = false
     @State private var pistes: PisteMap?
@@ -56,7 +59,9 @@ struct SportLiveView: View {
                         tile("TOP SPEED", "\(Int(live.topKmh.rounded())) km/h", 0x2F6BFF, 0x8A4DFF)
                     }
                 }
-                if live.trail.count >= 4 {
+                if live.trail.count >= 4, scenePhase == .background {
+                    RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.cardStrong).frame(height: 220)
+                } else if live.trail.count >= 4 {
                     SportLiveMap(flat: live.trail, pistes: pisteOn ? pistes : nil)
                         .equatable()
                         .frame(height: 220)
