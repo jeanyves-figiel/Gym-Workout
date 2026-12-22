@@ -1,6 +1,19 @@
 {
   "releases": [
     {
+      "id": "2026-12-21.1",
+      "build": 118,
+      "date": "2026-12-21",
+      "items": [
+        {
+          "symbol": "checkmark.seal.fill",
+          "tint": "strength",
+          "title": "Sharper numbers",
+          "body": "Ski stats match on every screen, shared meal plans survive going offline, and Coach stops mistaking your workout for a tape measure."
+        }
+      ]
+    },
+    {
       "id": "2026-12-20.1",
       "build": 117,
       "date": "2026-12-20",
