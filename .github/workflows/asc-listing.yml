@@ -16,10 +16,22 @@ on:
         type: boolean
         default: false
       review:
-        description: 'App Review only, no listing sync: status, cancel (withdraw the open submission) or release (approved version); cancel/release need apply'
+        description: 'App Review only, no listing sync: status, cancel (withdraw the open submission), release (approved version), prepare (create version + What''s New + build), submit; writes need apply'
         type: choice
-        options: [none, status, cancel, release]
+        options: [none, status, cancel, release, prepare, submit]
         default: none
+      version:
+        description: 'prepare/submit: App Store version, e.g. 1.3'
+        type: string
+        default: ''
+      build:
+        description: 'prepare: build number to attach (must be VALID)'
+        type: string
+        default: ''
+      whats_new:
+        description: 'prepare: App Store What''s New text (all locales)'
+        type: string
+        default: ''
 
 permissions:
   contents: read
@@ -37,6 +49,9 @@ jobs:
       REVIEW_DEMO_EMAIL: ${{ secrets.REVIEW_DEMO_EMAIL }}
       REVIEW_DEMO_PASSWORD: ${{ secrets.REVIEW_DEMO_PASSWORD }}
       REVIEW_CONTACT_PHONE: ${{ secrets.REVIEW_CONTACT_PHONE }}
+      VERSION: ${{ inputs.version }}
+      BUILD: ${{ inputs.build }}
+      WHATS_NEW: ${{ inputs.whats_new }}
     steps:
       - uses: actions/checkout@v7
       - run: pip install --quiet 'pyjwt[crypto]==2.9.0'

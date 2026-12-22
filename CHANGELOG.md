@@ -24,6 +24,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Cost guardrails** (#1168): US$ circuit breaker on all paid AI (Claude + Polly): `AI_DAILY_BUDGET_USD` (prod 25 / staging 5) and `AI_MONTHLY_BUDGET_USD` (300 / 50) from estimated spend in `ai_call_log`; at 100 % paid AI answers "busy" until the next UTC day / month (moderation keeps its own pool). Email alerts to `COST_ALERT_EMAIL` (else legal email) at 50/80/100 % of each budget and 80/100 % of `AI_DAILY_LIMIT`, once per threshold (`cost_alerts` table). Polly recordings priced and logged (feature `voice`), capped by `POLLY_DAILY_CHARS` (300k). Admin **AI usage** shows budget use. Vendor-side caps checklist in `docs/cost-guardrails.md`. Tests `costGuard.test.ts`.
 
 ### Changed
+- **App Store submit from CI** (bundle 115): workflow **App Store listing** `review` gets `prepare` (create version, What's New, attach build, show age rating answers) and `submit`; inputs `version`, `build`, `whats_new` (`asc_review.py`, docs/app-store-review.md).
 - **What's new 2026-12-22.1** (bundle 115): Every run counts (#1140); 2026-12-21.1 moved to history as build 118.
 - **Backend dependency bumps** (bundle 115, Dependabot #1154-#1158): `@anthropic-ai/sdk` 1.14.0, `@fastify/compress` 9.3.1, `nodemailer` 10.6.2, `vitest` 5.1.2, `@types/node` 26.6.11. 416 backend tests green on Node 24.
 - **What's new 2026-12-21.1** (bundle 114): Sharper numbers (#1175-#1182 fixes); 2026-12-20.1 moved to history as build 117.
