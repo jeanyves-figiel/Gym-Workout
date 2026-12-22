@@ -95,7 +95,9 @@
     "ageAssurance": false,
     "lootBox": false,
     "gunsOrOtherWeapons": "NONE",
-    "socialMedia": true
+    "socialMedia": true,
+    "sharedLocation": false,
+    "datingAndRelationships": false
   },
   "review": {
     "contactFirstName": "Jean-Yves",
