@@ -1,6 +1,19 @@
 {
   "releases": [
     {
+      "id": "2026-12-20.1",
+      "build": 117,
+      "date": "2026-12-20",
+      "items": [
+        {
+          "symbol": "map.fill",
+          "tint": "strength",
+          "title": "Walk & film your gym",
+          "body": "Machines land on your map by themselves, sorted into zones. LiDAR iPhones also measure the room."
+        }
+      ]
+    },
+    {
       "id": "2026-11-29.1",
       "build": 116,
       "date": "2026-11-29",
